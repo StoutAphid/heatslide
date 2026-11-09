@@ -1,4 +1,5 @@
 extends Control
+const GarageStats = preload("res://scripts/garage_stats.gd")
 const Typeface = preload("res://scripts/typeface.gd")
 const Art = preload("res://scripts/art.gd")
 const UI = preload("res://scripts/ui_style.gd")
@@ -40,10 +41,11 @@ func _ready() -> void:
 	font = Typeface.scaled(Typeface.BODY)
 	bold = Typeface.scaled(Typeface.HEADING)
 	display = Typeface.scaled(Typeface.DISPLAY)
-	var ids := ["play", "retry", "garage", "home", "pause", "resume", "end", "help", "skip", "sound", "effects", "equip", "revive", "double", "settings", "settings_back", "garage_packages", "garage_mastery", "lesson_try", "lesson_next", "jobs", "jobs_back", "claim0", "claim1", "claim2", "control0", "control1", "control2", "garage_guide"]
+	var ids := ["play", "retry", "garage", "home", "pause", "resume", "end", "help", "skip", "sound", "effects", "equip", "revive", "double", "settings", "settings_back", "garage_packages", "garage_mastery", "lesson_try", "lesson_next", "jobs", "jobs_back", "claim0", "claim1", "claim2", "control0", "control1", "control2", "garage_guide", "bait_practice"]
 	for i in game.CARS.size(): ids.append("car" + str(i))
 	ids.append_array(["environments", "environment_back", "environment_equip"])
 	ids.append("export_playtest")
+	ids.append("new_tester")
 	for i in game.World.Environments.PLAYABLE.size(): ids.append("environment" + str(i))
 	for i in game.progress.TRACK_COUNT:
 		ids.append("upgrade" + str(i))
@@ -229,7 +231,7 @@ func refresh() -> void:
 					_button("lesson_next", Rect2(44, 1172 + live_extra_y, 438, 58), "CONTINUE", true)
 				elif game.tutorial in [game.Tutorial.Step.LIVES, game.Tutorial.Step.CLOSE_CALL, game.Tutorial.Step.BAIT] and game.lesson.phase == 3:
 					var caption := "TRY SECOND HIT" if game.tutorial == game.Tutorial.Step.LIVES and game.lesson.hits == 1 else ("TRY SCORING" if game.tutorial == game.Tutorial.Step.LIVES else ("TRY A TAKEDOWN" if game.tutorial == game.Tutorial.Step.CLOSE_CALL else "TRY POWER-UPS"))
-					_button("lesson_next", Rect2(44, 1172 + live_extra_y, 438, 58), caption, true)
+					_button("lesson_next", Rect2(44, 1172 + live_extra_y, 438, 58), "CONTINUE" if game.lesson.quick else caption, true)
 				elif game.tutorial == game.Tutorial.Step.DONE:
 					_button("lesson_next", Rect2(44, 1172 + live_extra_y, 632, 58), "START CHASE", true)
 		game.Mode.PAUSED:
@@ -238,17 +240,21 @@ func refresh() -> void:
 			_control_choices(446)
 			_settings_controls(650)
 		game.Mode.SETTINGS:
-			if game.Playtest.testing_build(): _button("export_playtest", Rect2(56, 44, 608, 62), "EXPORT PLAYTEST DATA", false, game.export_busy)
+			if game.Playtest.testing_build():
+				_button("export_playtest", Rect2(56, 44, 390, 62), "EXPORT PLAYTEST DATA", false, game.export_busy)
+				_button("new_tester", Rect2(462, 44, 202, 62), "NEW TESTER")
 			_control_choices(314)
 			_settings_controls(510)
 			_button("help", Rect2(56, 1058, 296, 56), "DRIVING TUTORIAL")
 			_button("garage_guide", Rect2(368, 1058, 296, 56), "GARAGE TOUR")
 			_button("settings_back", Rect2(56, 1140, 608, 76), "DONE", true)
 		game.Mode.OVER:
+			if game.takedowns == 0 and (game.progress.runs <= 5 or game.guest_intro_runs > 0) and game.mastery_rewards.is_empty():
+				_button("bait_practice", Rect2(40, 906, 640, 40), "TRY A CRASH BAIT / OPTIONAL")
 			var ready: int = game.progress.ready_job_credits()
 			_button("jobs", Rect2(40, 112, 640, 56), "CLAIM DAILY JOBS / +%d CR" % ready if ready > 0 else "DAILY JOBS / VIEW PROGRESS", ready > 0)
 			_button("retry", Rect2(40, 966, 640, 80), "ONE MORE RUN", true)
-			_button("garage", Rect2(40, 1060, 640, 64), "GARAGE / SPEND CREDITS")
+			_button("garage", Rect2(40, 1060, 640, 64), game.garage_offer())
 			_button("home", Rect2(248, 1151, 224, 48), "BACK TO TITLE")
 			if game.ads.available():
 				_button("revive", Rect2(40, 851, 310, 60), "TEST / REVIVE", false, game.revived)
@@ -493,7 +499,8 @@ func _practice() -> void:
 		second = "Hold an arrow to turn again." if buttons_mode else ("Use the same fixed stick to turn again." if game.progress.control_mode == Controls.FIXED else second)
 	elif step == game.Tutorial.Step.DRIFT and buttons_mode:
 		first = "Keep holding an arrow to swing the rear out."
-	var chapter := "DRIVING / %d OF 4" % (step + 1)
+	if lesson.quick: second = ""
+	var chapter := "QUICK START / SKIP ANYTIME" if lesson.quick else "DRIVING / %d OF 4" % (step + 1)
 	var tint := GOLD
 	if lesson.is_power():
 		chapter = "POWER-UPS / %d OF 6" % (step - game.Tutorial.Step.SHIELD + 1)
@@ -705,6 +712,8 @@ func _results() -> void:
 	if not game.ads.available():
 		_wallet(Rect2(40, 830, 310, 66), game.progress.credits, "CR", "WALLET")
 		_wallet(Rect2(370, 830, 310, 66), game.tokens, "", "RUN COINS")
+	if game.starter_reward > 0:
+		_text("STARTER GOALS +%d CR" % game.starter_reward, Vector2(400, 790), 18, Art.CYAN, true, 275)
 	if not game.mastery_rewards.is_empty():
 		var reward_text: String = "NEW LOOK / " + game.mastery_rewards[0] if game.mastery_rewards.size() == 1 else "%d NEW LOOKS / EQUIP IN GARAGE" % game.mastery_rewards.size()
 		Art.rounded(self, Rect2(40, 906, 640, 40), UI.PANEL, 8, Color("477078"))
@@ -759,13 +768,12 @@ func _garage() -> void:
 	for i in game.CARS.size(): _garage_car_card(i)
 	_section(520)
 	var levels: Array = game.progress.upgrades[spec.id]
-	var stats: Array[float] = [clampf(spec.speed * (1 + 0.08 * levels[0]) / 550.0, 0, 1), clampf(1.15 - spec.grip / 9.0, 0, 1), clampf(spec.turn_rate / 5.0, 0, 1)]
+	var stats: Array[int] = GarageStats.ratings(spec, levels)
 	for i in 3:
 		var x := 28 + i * 226
 		Art.rounded(self, Rect2(x, 520, 212, 60), UI.PANEL, 10)
-		_text(["TOP SPEED", "SLIDE", "AGILITY"][i], Vector2(x + 14, 542), 14, UI.MUTED, true)
-		Art.rounded(self, Rect2(x + 14, 558, 184, 5), Color("3b515a"), 2)
-		Art.rounded(self, Rect2(x + 14, 558, maxf(3, 184 * stats[i]), 5), spec.accent, 2)
+		_text(["SPEED", "ACCELERATION", "AGILITY"][i], Vector2(x + 14, 542), 14, UI.MUTED, true)
+		_text("%d / 100" % stats[i], Vector2(x + 14, 567), 23, spec.accent, true)
 	for i in game.progress.TRACK_COUNT:
 		if game.garage_tab == 0: _garage_upgrade_card(i, spec, owned)
 		else: _garage_mastery_card(i, spec, owned)
@@ -802,7 +810,7 @@ func _garage_upgrade_card(index: int, spec: Resource, owned: bool) -> void:
 	var edge := Color(spec.accent, 0.48) if affordable or installed else Color("354e57")
 	Art.rounded(self, rect, UI.SELECTED if affordable else UI.PANEL, 12, edge)
 	_text(game.progress.TRACK_NAMES[index], rect.position + Vector2(16, 28), 19, WHITE if owned else Color("a2b6be"), true)
-	_text(game.progress.TRACK_DESCRIPTIONS[index], rect.position + Vector2(16, 57), 19, Color("c7d9dc"))
+	_text(GarageStats.package_detail(spec, index), rect.position + Vector2(16, 57), 19, Color("c7d9dc"))
 	_text("INSTALLED ON THIS CAR" if installed else "ONE PURCHASE / PERMANENT", rect.position + Vector2(16, 85), 15, spec.accent if installed else Color("89a7b0"), true)
 	var chip := Rect2(rect.position + Vector2(490, 37), Vector2(158, 50))
 	Art.rounded(self, chip, Color(spec.accent, 0.16) if affordable or installed else Color("263f48"), 8)

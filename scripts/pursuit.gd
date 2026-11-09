@@ -6,6 +6,7 @@ const Collision = preload("res://scripts/collision.gd")
 const WALL_WRECK_SPEED := 280.0
 const CAR_WRECK_SPEED := 360.0
 const DAMAGE_SPEED := 145.0
+var introductory := false
 var view_size := Vector2(720, 1280)
 const MAX_ENEMIES := 8
 const FIRST_ARRIVAL_DELAY := 2.5
@@ -100,7 +101,7 @@ func add_enemy(point: Vector2, target: Vector2, speed: float, fast := false) -> 
 	car.position = point
 	car.heading = (target - point).angle()
 	car.velocity = car.forward() * tune.speed * 0.60
-	var enemy := {"id": serial, "car": car, "base_speed": tune.speed, "target": target, "think": 0.0, "age": 0.0, "fast": fast, "near": false, "awarded": false, "far": 0.0, "route": [], "engaged": false, "armor": 2, "hit_cooldown": 0.0, "contact_cooldown": 0.0, "ram_left": 0.0, "ram_cooldown": 1.0, "ram_target": target, "recover": 0.0, "entry_left": 0.0, "bait_left": 0.0, "knock_left": 0.0, "power_hit_left": 0.0, "escape_left": 0.0, "escape_target": target}
+	var enemy := {"id": serial, "car": car, "base_speed": tune.speed, "target": target, "think": 0.0, "age": 0.0, "fast": fast, "near": false, "awarded": false, "far": 0.0, "route": [], "engaged": false, "armor": 2, "hit_cooldown": 0.0, "contact_cooldown": 0.0, "windup": 0.0, "ram_left": 0.0, "ram_cooldown": 1.0, "ram_target": target, "recover": 0.0, "entry_left": 0.0, "bait_left": 0.0, "knock_left": 0.0, "power_hit_left": 0.0, "escape_left": 0.0, "escape_target": target}
 	enemies.append(enemy)
 	return enemy
 
@@ -140,7 +141,7 @@ func step(delta: float, player: RefCounted, world: RefCounted, camera: Vector2, 
 		car.turn_rate = (2.85 if enemy.fast else 3.15) * lerpf(0.90, 1.16, heat) * STEERING_ACCURACY
 		enemy.age += delta
 		enemy.think -= delta
-		for timer in ["hit_cooldown", "contact_cooldown", "ram_cooldown", "recover", "entry_left", "bait_left", "knock_left", "escape_left", "power_hit_left"]:
+		for timer in ["hit_cooldown", "contact_cooldown", "ram_cooldown", "recover", "entry_left", "bait_left", "knock_left", "escape_left", "power_hit_left", "windup"]:
 			enemy[timer] = maxf(0, enemy[timer] - delta)
 		enemy.ram_left = maxf(0, enemy.ram_left - delta)
 		if enemy.ram_left > 0 and car.position.distance_to(enemy.ram_target) < 40:
@@ -181,7 +182,8 @@ func step(delta: float, player: RefCounted, world: RefCounted, camera: Vector2, 
 			for obstacle in world.obstacles_near((player.position + car.position) / 2, distance / 2 + 30):
 				if Navigation.hits_rect(car.position, player.position, obstacle.rect.grow(22)): clear_shot = false
 			if clear_shot and absf(angle_difference(car.heading, to_player.angle())) < 0.5:
-				enemy.ram_left = 0.85 if not enemy.fast else 1.0
+				enemy.windup = 0.4 if introductory and elapsed < 40 else 0.25
+				enemy.ram_left = 1.5 if introductory and elapsed < 40 else (0.85 if not enemy.fast else 1.0)
 				enemy.bait_left = 3.0
 				enemy.ram_cooldown = lerpf(2.6, 1.5, heat)
 				var strike: Vector2 = predict_position(player, RAM_LEAD_SECONDS)
@@ -228,6 +230,7 @@ func step(delta: float, player: RefCounted, world: RefCounted, camera: Vector2, 
 			aim = enemy.escape_target
 			speed_factor = maxf(speed_factor, 0.8)
 		var target_speed: float = enemy.base_speed * lerpf(0.99, 1.15, heat) * speed_factor
+		if enemy.windup > 0 and introductory and elapsed < 40: target_speed *= 0.85
 		car.speed = move_toward(car.speed, target_speed, enemy.base_speed * delta * 1.4)
 		car.step(delta, aim - car.position, true)
 		if _scenery_contact(enemy, world, events):

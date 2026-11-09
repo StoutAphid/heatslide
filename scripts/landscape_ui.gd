@@ -1,4 +1,5 @@
 extends RefCounted
+const GarageStats = preload("res://scripts/garage_stats.gd")
 # Wide layouts share the same actions, saves and native controls as portrait.
 const Art = preload("res://scripts/art.gd")
 const UI = preload("res://scripts/ui_style.gd")
@@ -13,7 +14,7 @@ func refresh(h: Control) -> void:
 		g.Mode.TITLE:
 			h._button("settings", Rect2(right + 390, 28, 274, 68), "SETTINGS")
 			h._button("play", Rect2(right, bottom - 338, 664, 88), "START CHASE", true)
-			h._button("garage", Rect2(right, bottom - 230, 664, 80), "GARAGE")
+			h._button("garage", Rect2(right, bottom - 230, 664, 80), g.garage_offer())
 			h._button("jobs", Rect2(right, bottom - 130, 320, 72), "DAILY JOBS")
 			h._button("environments", Rect2(right + 340, bottom - 130, 324, 72), "ENVIRONMENTS")
 		g.Mode.SETTINGS, g.Mode.PAUSED:
@@ -25,7 +26,9 @@ func refresh(h: Control) -> void:
 				h._button("resume", Rect2(40, 150, 644, 88), "RESUME", true)
 				h._button("end", Rect2(40, 258, 644, 76), "LEAVE PRACTICE" if g.tutorial >= 0 else "END RUN / BANK CREDITS")
 			else:
-				if g.Playtest.testing_build(): h._button("export_playtest", Rect2(40, 456, 644, 72), "EXPORT PLAYTEST DATA", false, g.export_busy)
+				if g.Playtest.testing_build():
+					h._button("export_playtest", Rect2(40, 456, 408, 72), "EXPORT PLAYTEST DATA", false, g.export_busy)
+					h._button("new_tester", Rect2(464, 456, 220, 72), "NEW TESTER")
 				h._button("help", Rect2(40, bottom - 220, 310, 76), "DRIVING TUTORIAL")
 				h._button("garage_guide", Rect2(370, bottom - 220, 314, 76), "GARAGE TOUR")
 				h._button("settings_back", Rect2(40, bottom - 120, 644, 80), "DONE", true)
@@ -69,9 +72,10 @@ func refresh(h: Control) -> void:
 				h._button("claim" + str(i), Rect2(rect.position + Vector2(20, rect.size.y - 92), Vector2(rect.size.x - 40, 72)), "CLAIMED" if state.claimed else ("CLAIM" if ready else "IN PROGRESS"), ready, not ready)
 			h._button("play", Rect2(h.size.x - 492, bottom - 112, 464, 80), "START CHASE", true)
 		g.Mode.OVER:
+			if g.takedowns == 0 and (g.progress.runs <= 5 or g.guest_intro_runs > 0) and g.mastery_rewards.is_empty(): h._button("bait_practice", Rect2(40, 460, 640, 44), "TRY A CRASH BAIT / OPTIONAL")
 			h._button("jobs", Rect2(right, 128, 664, 80), "DAILY JOBS", g.progress.ready_job_credits() > 0)
 			h._button("retry", Rect2(right, bottom - 338, 664, 88), "ONE MORE RUN", true)
-			h._button("garage", Rect2(right, bottom - 230, 664, 80), "GARAGE / SPEND CREDITS")
+			h._button("garage", Rect2(right, bottom - 230, 664, 80), g.garage_offer())
 			h._button("home", Rect2(right, bottom - 130, 664, 72), "BACK TO TITLE")
 			if g.ads.available():
 				h._button("revive", Rect2(right, 270, 320, 72), "TEST / REVIVE", false, g.revived)
@@ -87,6 +91,7 @@ func refresh(h: Control) -> void:
 					if g.tutorial == Tutorial.Step.LIVES: label = "SECOND HIT" if g.lesson.hits == 1 else "TRY SCORING"
 					if g.tutorial == Tutorial.Step.CLOSE_CALL: label = "TAKEDOWN"
 					if g.tutorial == Tutorial.Step.BAIT: label = "POWER-UPS"
+					if g.lesson.quick: label = "CONTINUE"
 					if g.tutorial == Tutorial.Step.DONE: label = "START CHASE"
 					h._button("lesson_next", Rect2(x + 16, bottom - 108, 440 if g.tutorial == Tutorial.Step.DONE else 272, 76), label, true)
 
@@ -147,6 +152,7 @@ func draw(h: Control) -> void:
 			h._text("BANKED +%d CR" % g.result_credits, Vector2(40, 555), 48, Art.GOLD, true)
 			h._wallet(Rect2(40, 580, 310, 66), g.progress.credits, "CR", "WALLET")
 			h._wallet(Rect2(370, 580, 310, 66), g.tokens, "", "RUN COINS")
+			if g.starter_reward > 0: h._text("STARTER GOALS +%d CR" % g.starter_reward, Vector2(40, 700), 22, Art.CYAN)
 			if not g.mastery_rewards.is_empty(): lines(h, "NEW LOOK / " + g.mastery_rewards[0], Vector2(40, 670), 640, 24, Art.CYAN)
 			if not g.environment_rewards.is_empty():
 				panel(h, Rect2(right, 355, 664, 68))
@@ -172,19 +178,18 @@ func garage(h: Control, right: float) -> void:
 		car(h, rect.position + Vector2(52, 28), i, 0.48)
 		h._text(g.progress.CAR_NAMES[i], rect.position + Vector2(0, 71), 16, Art.WHITE, true, 104, HORIZONTAL_ALIGNMENT_CENTER)
 	var levels: Array = g.progress.upgrades[spec.id]
-	var stats: Array[float] = [clampf(spec.speed * (1 + 0.08 * levels[0]) / 550.0, 0, 1), clampf(1.15 - spec.grip / 9.0, 0, 1), clampf(spec.turn_rate / 5.0, 0, 1)]
+	var stats: Array[int] = GarageStats.ratings(spec, levels)
 	for i in 3:
 		var x := 28 + i * 226
 		panel(h, Rect2(x, 540, 212, 52))
-		h._text(["TOP SPEED", "SLIDE", "AGILITY"][i], Vector2(x + 12, 563), 18, Art.WHITE, true)
-		Art.rounded(h, Rect2(x + 12, 576, 188, 5), Color("3d5862"), 2)
-		Art.rounded(h, Rect2(x + 12, 576, maxf(3, 188 * stats[i]), 5), spec.accent, 2)
+		h._text(["SPEED", "ACCELERATION", "AGILITY"][i], Vector2(x + 12, 563), 18, Art.WHITE, true)
+		h._text("%d / 100" % stats[i], Vector2(x + 12, 587), 23, spec.accent, true)
 	for i in 3:
 		var rect := Rect2(right, 198 + i * 170, 664, 150)
 		panel(h, rect)
 		if g.garage_tab == 0:
 			h._text(g.progress.TRACK_NAMES[i], rect.position + Vector2(18, 34), 26, Art.WHITE, true)
-			lines(h, g.progress.TRACK_DESCRIPTIONS[i], rect.position + Vector2(18, 72), 624, 24)
+			lines(h, GarageStats.package_detail(spec, i), rect.position + Vector2(18, 72), 624, 24)
 			var installed: bool = g.progress.upgrades[spec.id][i] > 0
 			var caption: String = "BUY CAR FIRST" if spec.id not in g.progress.owned else ("INSTALLED" if installed else h.format_score(g.progress.upgrade_cost(spec.id, i)) + " CR / TAP TO BUY")
 			h._text(caption, rect.position + Vector2(18, 128), 23, spec.accent, true)

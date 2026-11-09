@@ -172,7 +172,8 @@ func test_guide() -> void:
 	game.tokens = 8
 	game.finish_run()
 	var bank: int = game.progress.credits
-	check(game.mode == Game.Mode.OVER and game.progress.runs == 1 and game.hub_guide.visible and game.progress.hub_tour_step == 0, "First real completed run banks earnings and opens the short garage tour")
+	check(game.mode == Game.Mode.OVER and game.progress.runs == 1 and not game.hub_guide.visible, "First real completed run leaves retry available without a blocking garage tour")
+	game.hub_guide.start(true)
 	tap("retry")
 	check(game.mode == Game.Mode.OVER and game.progress.runs == 1, "Tour intercepts underlying buttons instead of accidentally restarting or spending")
 	var next: Vector2 = game.hub_guide.get_global_transform() * game.hub_guide.next_rect.get_center()

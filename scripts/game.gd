@@ -101,6 +101,11 @@ var trail_left := 0.0
 var shake := 0.0
 var hint := ""
 var hint_left := 0.0
+var starter_banked: Array = [0, 0, 0]
+var starter_reward := 0
+var guest_intro_runs := 0
+var tester_segment := false
+var guest_power_tips: Array = []
 var lesson := Tutorial.new()
 var tutorial: int:
 	get: return lesson.step
@@ -188,7 +193,7 @@ func car_index() -> int:
 			return i
 	return 0
 
-func start_run(practice := false) -> void:
+func start_run(practice := false, short_intro := false) -> void:
 	_sync_daily_jobs()
 	mode = Mode.PLAYING
 	elapsed = 0.0
@@ -205,6 +210,8 @@ func start_run(practice := false) -> void:
 	job_day_score_start = 0
 	job_banked_stats.clear()
 	job_run_sequences = progress.jobs.map(func(job): return job.sequence)
+	starter_banked = [0, 0, 0]
+	starter_reward = 0
 	mastery_rewards.clear()
 	environment_rewards.clear()
 	near_misses = 0
@@ -239,12 +246,13 @@ func start_run(practice := false) -> void:
 	run_environment_id = "pine_ridge" if practice else progress.selected_environment
 	world.reset(rng.randi_range(1, 999999), practice, run_environment_id)
 	pursuit.reset()
+	pursuit.introductory = not practice and (progress.runs < 3 or guest_intro_runs > 0)
 	camera = player.position + Vector2(0, -155)
 	previous_rear = player.position - player.forward() * 26
 	previous_right = player.forward().orthogonal() * 16
 	trail_connected = false
 	trail_left = 0.0
-	lesson.reset(practice)
+	lesson.reset(practice, short_intro)
 	camera += practice_camera_offset()
 	pinned_time = 0.0
 	drift_exit_charge = 0.0
@@ -255,7 +263,7 @@ func start_run(practice := false) -> void:
 	hud.refresh()
 
 func play() -> void:
-	start_run(not progress.learned)
+	start_run(not progress.learned, not progress.learned)
 
 func _update_game(delta: float) -> void:
 	if tutorial < 0:
@@ -374,6 +382,8 @@ func _damage(source := "obstacle", family := "") -> String:
 			player.invulnerable = 0.0
 			return "protected"
 	var outcome := player.take_hit()
+	if outcome == "damage" and tutorial < 0 and pursuit.introductory and elapsed < 40:
+		player.invulnerable = 1.75
 	if tutorial < 0: playtest.damage(source, family, outcome, elapsed)
 	if outcome == "damage" or outcome == "wreck":
 		player.drift_boost = 0.0
@@ -425,6 +435,13 @@ func _award(amount: float, label: String, point: Vector2) -> void:
 		if tutorial >= 0: lesson.on_score(self, label)
 
 func _collect_pickup(kind: String) -> void:
+	var explanation := ""
+	var seen_tips: Array = guest_power_tips if tester_segment else progress.power_tips
+	if tutorial < 0 and kind not in seen_tips:
+		seen_tips.append(kind)
+		var tips := {"shield": "SHIELD / blocks one hit", "nitro": "NITRO / speed + impact protection", "shockwave": "SHOCKWAVE / pushes pursuers away", "spikes": "SPIKES / trap behind your car", "magnet": "MAGNET / pulls coins toward you", "cache": "COIN CACHE / instant bonus coins"}
+		explanation = tips.get(kind, kind.to_upper())
+		_save()
 	if tutorial < 0: playtest.pickup(kind)
 	powers.activate(kind, player, world, pursuit)
 	if tutorial < 0:
@@ -445,25 +462,44 @@ func _collect_pickup(kind: String) -> void:
 	_burst(pickup.pos, color, 12, 100)
 	sound.play("coin" if kind == "cache" else kind)
 	var labels := {"shield": "SHIELD / ONE FREE HIT", "nitro": "NITRO / PUNCH THROUGH", "shockwave": "SHOCKWAVE / MAKE SOME SPACE", "spikes": "SPIKES / TRAP DEPLOYED", "magnet": "COIN MAGNET / PULL THEM IN", "cache": "COIN CACHE / +%d COINS" % bonus}
-	show_hint(labels[kind], 1.6)
+	show_hint(labels[kind] if explanation.is_empty() else explanation, 1.6 if explanation.is_empty() else 2.5)
 	pickup.clear()
 	pickup_left = rng.randf_range(4.0, 5.5)
 
+func _touches_pickup() -> bool:
+	# Sweep the visible body against the pickup disc plus a small assist margin.
+	var start: Vector2 = player.previous_position if player.motion_ready else player.position
+	var samples := clampi(ceili(start.distance_to(player.position) / 8.0), 1, 48)
+	for i in range(samples + 1):
+		var t := float(i) / samples
+		var point := start.lerp(player.position, t)
+		var angle: float = lerp_angle(player.previous_heading if player.motion_ready else player.heading, player.heading, t)
+		var local: Vector2 = (pickup.pos - point).rotated(-angle)
+		var nearest := Vector2(clampf(local.x, -player.body_half_length, player.body_half_length), clampf(local.y, -player.body_half_width, player.body_half_width))
+		if local.distance_to(nearest) <= 34.0 or point.distance_to(pickup.pos) < 44.0:
+			var blocked := false
+			for obstacle in world.obstacles_near((point + pickup.pos) * 0.5, 130):
+				for sample in 17:
+					if not Collision.point_contact(point.lerp(pickup.pos, sample / 16.0), 0.01, obstacle).is_empty(): blocked = true
+			if not blocked: return true
+	return false
+
 func _update_pickup(delta: float) -> void:
 	if tutorial >= 0:
-		if not pickup.is_empty() and player.position.distance_to(pickup.pos) < 44:
+		if not pickup.is_empty() and _touches_pickup():
 			var kind: String = pickup.kind
 			_collect_pickup(kind)
 			lesson.collected(self, kind)
 		return
 	pickup_left -= delta
 	if not pickup.is_empty():
-		if player.position.distance_to(pickup.pos) < 44.0:
+		if _touches_pickup():
 			_collect_pickup(pickup.kind)
 		else:
 			if player.position.distance_to(pickup.pos) > 1000.0:
 				pickup_left = minf(pickup_left, -(PICKUP_LIFETIME - PICKUP_FADE_TIME))
 			if pickup_left <= -PICKUP_LIFETIME:
+				playtest.event("pickup_expired", {"kind": pickup.kind})
 				pickup.clear()
 				pickup_left = 1.0
 	elif pickup_left <= 0.0:
@@ -473,6 +509,7 @@ func _update_pickup(delta: float) -> void:
 			var point := player.position + player.forward() * rng.randf_range(350, 460) + player.forward().orthogonal() * side * rng.randf_range(110, 185)
 			if world.is_clear(point, 45.0):
 				pickup = {"pos": point, "kind": powers.next_kind(rng)}
+				playtest.event("pickup_offered", {"kind": pickup.kind})
 				pickup_serial += 1
 				pickup_left = 0.0
 				return
@@ -488,8 +525,13 @@ func finish_run(reason := "WRECKED.") -> void:
 	_reset_input()
 	_settle_result()
 	sound.play("wreck", -2)
+	for track in progress.TRACK_COUNT:
+		var cost := progress.upgrade_cost(run_car_id, track)
+		if cost > 0 and progress.credits >= cost:
+			show_hint("GARAGE: %s / %d CR" % [progress.TRACK_NAMES[track], cost], 30)
+			break
 	hud.refresh()
-	if progress.hub_tour_step < 5: hub_guide.start()
+	if progress.hub_tour_step < 5: hub_guide.finish()
 
 func _settle_result() -> void:
 	if tutorial >= 0: return
@@ -502,6 +544,13 @@ func _settle_result() -> void:
 	progress.credits += maxi(0, result_credits - credited)
 	playtest.transaction("run_reward", wallet_before, progress.credits, {"base_credits": base, "doubled": doubled})
 	credited = result_credits
+	var starter_now: Array = [tokens, pickups_collected, takedowns]
+	var starter_deltas: Array = []
+	for i in 3: starter_deltas.append(maxi(0, int(starter_now[i]) - int(starter_banked[i])))
+	starter_banked = starter_now
+	var starter_before := progress.credits
+	starter_reward += progress.record_starter(starter_deltas)
+	playtest.transaction("starter_reward", starter_before, progress.credits)
 	progress.best = maxi(progress.best, int(score))
 	progress.total_takedowns += maxi(0, takedowns - credited_takedowns)
 	progress.refresh_environments()
@@ -509,6 +558,7 @@ func _settle_result() -> void:
 	credited_takedowns = takedowns
 	if not run_registered and mode == Mode.OVER:
 		progress.runs += 1
+		guest_intro_runs = maxi(0, guest_intro_runs - 1)
 		run_registered = true
 	var new_rewards: Array[String] = progress.record_mastery(run_car_id, {"score": int(score), "takedowns": takedowns, "clean_exits": clean_exits, "near_misses": near_misses, "coins": tokens, "nitro_takedowns": nitro_takedowns})
 	mastery_rewards.append_array(new_rewards)
@@ -584,6 +634,13 @@ func show_hint(text: String, duration := 1.8) -> void:
 	hint = text
 	hint_left = duration
 
+func garage_offer() -> String:
+	for track in progress.TRACK_COUNT:
+		var price := progress.upgrade_cost(progress.selected, track)
+		if price > 0 and progress.credits >= price:
+			return "%s / %d CR" % [progress.TRACK_NAMES[track], price]
+	return "GARAGE / SPEND CREDITS"
+
 func action(id: String) -> void:
 	sound.play("click", -8)
 	match id:
@@ -592,18 +649,27 @@ func action(id: String) -> void:
 			ads.request_break(progress.runs, session_time, "remove_ads" in store.entitlements)
 			start_run(false)
 		"garage":
+			playtest.event("garage_opened")
 			mode = Mode.GARAGE
 			garage_index = car_index()
 			garage_tab = 0
 			_reset_input()
 		"home": mode = Mode.TITLE
 		"settings": mode = Mode.SETTINGS
+		"new_tester":
+			if mode == Mode.SETTINGS and Playtest.testing_build():
+				playtest.event("new_tester_segment", {"fresh_profile": false})
+				guest_intro_runs = 3
+				tester_segment = true
+				guest_power_tips.clear()
+				start_run(true, true)
 		"export_playtest":
 			if mode == Mode.SETTINGS: export_playtest()
 		"settings_back":
 			_save()
 			mode = Mode.TITLE
 		"jobs":
+			playtest.event("jobs_opened")
 			if mode in [Mode.TITLE, Mode.GARAGE, Mode.OVER]:
 				_sync_daily_jobs()
 				jobs_return_mode = mode
@@ -644,6 +710,9 @@ func action(id: String) -> void:
 				mode = Mode.TITLE
 			else:
 				finish_run("CHASE ENDED.")
+		"bait_practice":
+			start_run(true, true)
+			lesson.enter(self, Tutorial.Step.BAIT)
 		"help": start_run(true)
 		"lesson_try": lesson.try_power(self)
 		"lesson_next":
@@ -1101,6 +1170,10 @@ func _draw_world() -> void:
 		var opacity := smoothstep(0, PICKUP_FADE_TIME, remaining)
 		Art.powerup(self, pickup.pos + offset, pickup.kind, clock_time, opacity, remaining / PICKUP_LIFETIME)
 	for enemy in pursuit.enemies:
+		if enemy.get("windup", 0) > 0:
+			var origin: Vector2 = enemy.car.position + offset
+			var direction: Vector2 = (enemy.ram_target - enemy.car.position).normalized()
+			draw_line(origin + direction * 45, origin + direction * 180, Color(Art.RED, 0.65), 3, true)
 		Art.car(self, enemy.car.position + offset, enemy.car.heading, 1 if enemy.fast else 0, Art.RED if enemy.armor == 2 else Art.RED.darkened(0.22), 1.0, enemy.car.steering, clock_time + enemy.id * 0.2, true)
 		if enemy.knock_left > 0: draw_arc(enemy.car.position + offset, 37, 0, TAU, 24, Color(Art.power_color("shockwave"), minf(1, enemy.knock_left / Powerups.SHOCK_KNOCK_TIME)), 2, true)
 	if player.shield > 0.0 or player.nitro > 0:

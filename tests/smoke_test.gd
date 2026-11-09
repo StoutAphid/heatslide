@@ -47,7 +47,7 @@ func run_checks() -> void:
 	check(game.tutorial == 1, "First drag advances steering lesson")
 	game._reset_input()
 	advance(0.5)
-	check(game.tutorial == Game.Tutorial.Step.DRIFT, "Releasing holds heading and advances to drifting")
+	check(game.tutorial == Game.Tutorial.Step.LIVES, "Short introduction moves from steering to the safe life demonstration")
 	game.lesson.enter(game, Game.Tutorial.Step.BAIT)
 	check(game.world.practice_obstacles.size() == 1, "Bait lesson provides marked concrete obstacle")
 	advance(1.1)
@@ -159,7 +159,7 @@ func run_checks() -> void:
 	game.elapsed = 60
 	game.takedowns = 3
 	game.finish_run()
-	check(game.result_credits == 142 and game.progress.credits == wallet_before + 142, "Results bank score, token and survival credits")
+	check(game.result_credits == 142 and game.progress.credits == wallet_before + 142 + game.starter_reward, "Results bank score, token and survival credits")
 	var banked: int = game.progress.credits
 	var completed: int = game.progress.runs
 	game._settle_result()
@@ -276,7 +276,7 @@ func _test_progress() -> void:
 	progress.credits = 4000
 	check(progress.buy_car(Game.CARS[1]) and progress.credits == 1600 and progress.selected == "coupe", "Car purchase debits credits and equips a car without an upgrade gate")
 	check(not progress.buy_car(Game.CARS[1]) and not progress.buy_car(Game.CARS[2]), "Duplicate and unaffordable purchases cannot debit wallet")
-	check(progress.upgrade("coupe", 0) and progress.credits == 910, "Affordable upgrade is purchased once")
+	check(progress.upgrade("coupe", 0) and progress.credits == 1080, "Affordable upgrade is purchased once")
 	check(not progress.upgrade("rally", 0), "Locked cars cannot be upgraded")
 	progress.learned = true
 	progress.sound = false

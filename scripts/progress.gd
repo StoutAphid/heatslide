@@ -10,7 +10,7 @@ const IDS := ["hatch", "coupe", "rally", "muscle", "gt", "prototype"]
 const CAR_NAMES := ["VOLT", "VANTA", "RIFT", "AXIS", "WRAITH", "APEX"]
 const MAX_LEVEL := 1
 const TRACK_COUNT := 3
-const PACKAGE_COSTS := [600, 500, 700]
+const PACKAGE_COSTS := [450, 400, 600]
 const COST_MULTIPLIERS := [1.0, 1.15, 1.3, 1.5, 1.75, 2.0]
 const TRACK_NAMES := ["ENGINE PACKAGE", "DRIFT KIT", "POWER PACKAGE"]
 const TRACK_DESCRIPTIONS := ["+8% top speed / +25% acceleration", "1.8s clean-exit boost (stock: 1.25s)", "3s nitro / 8s magnet (stock: 2s / 6s)"]
@@ -34,6 +34,9 @@ var mastery_records: Dictionary = {}
 var mastery_earned: Dictionary = {}
 var cosmetics: Dictionary = {}
 var migration_refund := 0
+var starter_counts: Array = [0, 0, 0]
+var starter_paid: Array = [false, false, false]
+var power_tips: Array = []
 var learned := false
 var control_mode := Controls.FLOATING
 var hub_tour_step := -1 # -1: first run pending, 0..4: guide, 5: done/skipped.
@@ -121,6 +124,10 @@ func load_save() -> void:
 			for i in mini(look.size(), 3): cosmetics[id][i] = clampi(int(look[i]), 0, 1) if mastery_unlocked(id, i) else 0
 	selected = str(cfg.get_value("progress", "selected", "hatch"))
 	if selected not in owned: selected = "hatch"
+	for i in 3:
+		starter_counts[i] = maxi(0, int(cfg.get_value("starter", "count%d" % i, 0)))
+		starter_paid[i] = bool(cfg.get_value("starter", "paid%d" % i, runs > 0))
+	power_tips = cfg.get_value("settings", "power_tips", [])
 	learned = bool(cfg.get_value("settings", "learned", false))
 	control_mode = Controls.clean(str(cfg.get_value("settings", "control_mode", Controls.FLOATING)))
 	hub_tour_step = clampi(int(cfg.get_value("settings", "hub_tour_step", 5 if runs > 0 else -1)), -1, 5)
@@ -158,6 +165,9 @@ func _migrate_levels(id: String, row: Array, version: int) -> void:
 
 func save() -> Error:
 	var cfg := ConfigFile.new()
+	for i in 3:
+		cfg.set_value("starter", "count%d" % i, starter_counts[i])
+		cfg.set_value("starter", "paid%d" % i, starter_paid[i])
 	cfg.set_value("progress", "version", SCHEMA)
 	cfg.set_value("environments", "selected", selected_environment)
 	cfg.set_value("environments", "owned", owned_environments)
@@ -165,6 +175,7 @@ func save() -> Error:
 	for pair in [["credits", credits], ["best", best], ["runs", runs], ["takedowns", total_takedowns], ["selected", selected], ["owned", owned], ["upgrades", upgrades], ["mastery", mastery], ["mastery_records", mastery_records], ["mastery_earned", mastery_earned], ["cosmetics", cosmetics]]:
 		cfg.set_value("progress", pair[0], pair[1])
 	cfg.set_value("settings", "learned", learned)
+	cfg.set_value("settings", "power_tips", power_tips)
 	cfg.set_value("settings", "control_mode", Controls.clean(control_mode))
 	cfg.set_value("settings", "hub_tour_step", hub_tour_step)
 	cfg.set_value("settings", "sound", sound)
@@ -226,6 +237,16 @@ func upgrade(id: String, index: int) -> bool:
 	credits -= cost
 	upgrades[id][index] = 1
 	return true
+
+func record_starter(deltas: Array) -> int:
+	var paid := 0
+	for i in 3:
+		starter_counts[i] += maxi(0, int(deltas[i]))
+		if not starter_paid[i] and starter_counts[i] >= [10, 1, 1][i]:
+			starter_paid[i] = true
+			paid += 50
+	credits += paid
+	return paid
 
 func package_count(id: String) -> int:
 	var total := 0

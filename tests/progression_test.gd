@@ -19,19 +19,19 @@ func run_checks() -> void:
 	var progress := Progress.new()
 	check(Game.CARS.size() == 6 and progress.upgrades.size() == 6, "Six cars retain independent packages and mastery")
 	check(progress.owned == ["hatch"] and progress.upgrades.hatch == [0, 0, 0], "Fresh starter has three optional empty packages")
-	progress.credits = 32000
+	progress.credits = 22000
 	check(progress.buy_car(Game.CARS[5]) and progress.credits == 0 and progress.selected == "prototype", "Apex can be bought directly with no prior cars or upgrades")
 	check(progress.upgrades.hatch == [0, 0, 0] and progress.owned.size() == 2, "Buying a later car does not require or grant predecessor builds")
 	check(not progress.buy_car(Game.CARS[5]), "Owned cars cannot debit the wallet twice")
 	progress.credits = 2399
 	check(not progress.buy_car(Game.CARS[1]) and progress.credits == 2399, "Unaffordable cars cannot debit the wallet")
 	progress.credits = 1000000
-	var total := 32000
+	var total := 22000
 	for i in range(1, 5):
 		var before := progress.credits
 		check(progress.buy_car(Game.CARS[i]) and progress.credits == before - Game.CARS[i].cost, "Car costs exactly its advertised price: " + Game.CARS[i].id)
 		total += Game.CARS[i].cost
-	check(total == 69400, "Six-car purchase total remains 69,400 credits")
+	check(total == 49600, "Six-car purchase total remains 49,600 credits")
 	var package_total := 0
 	for id in Progress.IDS:
 		for track in 3:
@@ -41,10 +41,10 @@ func run_checks() -> void:
 			package_total += cost
 	var before := progress.credits
 	check(not progress.upgrade("hatch", 0) and progress.upgrade_cost("hatch", 0) == 0 and progress.credits == before, "An installed package cannot be bought again")
-	check(package_total == 15680 and total + package_total == 85080, "All 18 packages total 15,680 credits; complete fleet costs 85,080")
+	check(package_total == 12630 and total + package_total == 62230, "All 18 packages total 12,630 credits; complete fleet costs 62,230")
 	progress = Progress.new()
-	progress.credits = 599
-	check(not progress.upgrade("hatch", 0) and progress.credits == 599, "Insufficient funds leave package and wallet unchanged")
+	progress.credits = 449
+	check(not progress.upgrade("hatch", 0) and progress.credits == 449, "Insufficient funds leave package and wallet unchanged")
 	check(not progress.upgrade("hatch", -1) and not progress.upgrade("hatch", 3) and not progress.upgrade("rally", 0), "Invalid tracks and unowned-car packages are rejected")
 	var stock := Vehicle.new()
 	stock.configure(Game.CARS[0])
@@ -166,7 +166,7 @@ func _test_saves() -> void:
 	loaded.save_path = SAVE
 	loaded.load_save()
 	check(loaded.upgrades.hatch == [1, 1, 1] and loaded.upgrades.rally == [1, 0, 0], "Legacy levels convert to the matching full packages")
-	check(loaded.migration_refund == 42060 and loaded.credits == 10000042060, "Maxed legacy starter refunds precisely 42,060 excess credits and preserves the test wallet")
+	check(loaded.migration_refund == 42410 and loaded.credits == 10000042410, "Maxed legacy starter refunds precisely 42,410 excess credits and preserves the test wallet")
 	check(loaded.best == 42000 and loaded.runs == 18 and loaded.total_takedowns == 90 and loaded.selected == "rally" and loaded.owned == ["hatch", "rally"], "Migration preserves valid cars, selection and lifetime stats")
 	check(loaded.upgrades.prototype == [0, 0, 0] and loaded.cosmetics.hatch == [0, 0, 0], "Unowned legacy builds and unearned cosmetics are not granted")
 	loaded.record_mastery("rally", {"score": 2000, "takedowns": 3, "near_misses": 3, "clean_exits": 4, "coins": 25})
@@ -176,7 +176,7 @@ func _test_saves() -> void:
 	var restored := Progress.new()
 	restored.save_path = SAVE
 	restored.load_save()
-	check(restored.credits == 10000042060 and restored.migration_refund == 0, "Restart does not refund legacy spending twice")
+	check(restored.credits == 10000042410 and restored.migration_refund == 0, "Restart does not refund legacy spending twice")
 	check(restored.upgrades.rally == [1, 0, 0] and restored.mastery_earned.rally == [true, true, true] and restored.mastery_records.rally[2].coins == 25 and restored.cosmetics.rally == [1, 0, 1], "Packages, best single-run challenges and equipped cosmetics survive restart")
 	check(restored.learned and not restored.sound and is_equal_approx(restored.volume, 0.4), "Tutorial and sound preferences survive migration and restart")
 	cfg.clear()

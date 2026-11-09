@@ -234,7 +234,7 @@ func export_archive(destination: String, profile: Dictionary) -> Error:
 		row["mean_fps"] = snappedf(1000.0 / maxf(0.01, row.mean_frame_ms), 0.1) if frames > 0 else 0
 		reports.append(row)
 		var day: String = row.get("local_day", "")
-		if not daily.has(day): daily[day] = {"local_day": day, "completed_runs": 0, "interrupted_runs": 0, "active_seconds": 0.0, "coins": 0, "score": 0, "takedowns": 0, "run_credits": 0, "credits_spent": 0, "daily_job_credits": 0}
+		if not daily.has(day): daily[day] = {"local_day": day, "completed_runs": 0, "interrupted_runs": 0, "active_seconds": 0.0, "coins": 0, "score": 0, "takedowns": 0, "run_credits": 0, "credits_spent": 0, "daily_job_credits": 0, "starter_credits": 0}
 		var summary: Dictionary = daily[day]
 		if row.get("completed", false): summary.completed_runs += 1
 		elif row.get("status", "") in ["interrupted", "abandoned"]: summary.interrupted_runs += 1
@@ -246,6 +246,7 @@ func export_archive(destination: String, profile: Dictionary) -> Error:
 		var summary: Dictionary = daily[day]
 		if int(row.delta) < 0: summary["credits_spent"] = int(summary.get("credits_spent", 0)) - int(row.delta)
 		elif row.source == "run_reward": summary["run_credits"] = int(summary.get("run_credits", 0)) + int(row.delta)
+		elif row.source == "starter_reward": summary["starter_credits"] = int(summary.get("starter_credits", 0)) + int(row.delta)
 		else: summary["daily_job_credits"] = int(summary.get("daily_job_credits", 0)) + int(row.delta)
 	var session_rows: Array = data.sessions
 	for session in session_rows:
@@ -261,7 +262,7 @@ func export_archive(destination: String, profile: Dictionary) -> Error:
 		"transactions.csv": csv(data.transactions, ["utc", "local_day", "session_id", "run_id", "source", "item", "delta", "credits_before", "credits_after"]),
 		"sessions.csv": csv(session_rows, ["session_id", "utc", "local_day", "timezone_minutes", "version", "active_seconds", "completed_runs", "opening_profile"]),
 		"events.csv": csv(data.events, ["type", "utc", "local_day", "session_id", "version", "data"]),
-		"daily_summary.csv": csv(daily.values(), ["local_day", "completed_runs", "interrupted_runs", "active_seconds", "coins", "score", "takedowns", "run_credits", "credits_spent", "daily_job_credits"]),
+		"daily_summary.csv": csv(daily.values(), ["local_day", "completed_runs", "interrupted_runs", "active_seconds", "coins", "score", "takedowns", "run_credits", "credits_spent", "daily_job_credits", "starter_credits"]),
 		"README.txt": "HEATSLIDE PRIVATE PLAYTEST\nUse playtest.json for the complete dataset; CSV files open in Excel/Sheets.\nEach phone has a random participant ID. Keep one latest export per participant: newer exports include earlier data.\nNo names, email, device IDs, location, raw touch input or gameplay screenshots are recorded.\nOnly activity after installing this build is measured. Opening profile shows whether testing started fresh.\nRun rows are deduplicated by run_id; revive/double updates the same run. Background checkpoints are not completed runs.\nInterrupted means the app closed before the next result; it does not prove a crash.\nFPS is real frame timing after a two-second warm-up; histogram buckets are in metadata.\nDevice clock/day can be changed by the tester; these are local playtest observations.\nExport does not clear the log or player progress. Clearing Android app storage removes both.\nTemporary feature: disable heatslide/playtest_enabled before public release.\n"
 	}
 	var temp := directory + "/export.zip"

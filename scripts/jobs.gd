@@ -514,6 +514,9 @@ static func offer(slot: int, state: Dictionary) -> Dictionary:
         var target: int = entry.goals[key]
         if target >= 5 and key not in ["max_combo", "power_variety"]:
             entry.goals[key] = ceili(target * (1.0 + tier * 0.1))
+    if slot == 2:
+        for key in entry.goals:
+            entry.goals[key] = maxi(1, ceili(entry.goals[key] * 0.5))
     entry["template"] = index
     return entry
 
