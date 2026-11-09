@@ -1,8 +1,8 @@
 extends Node
 const EFFECTS_BUS := "HeatslideEffects"
-const MUSIC_CHASE_DB := -31.0
-const MUSIC_MENU_DB := -36.0
-const MUSIC_PAUSE_DB := -43.0
+const MUSIC_CHASE_DB := -21.0
+const MUSIC_MENU_DB := -26.0
+const MUSIC_PAUSE_DB := -33.0
 const ENGINE := preload("res://assets/audio/engine.wav")
 const SKID := preload("res://assets/audio/skid.wav")
 const MUSIC := preload("res://assets/audio/chase_loop.ogg")
@@ -64,6 +64,15 @@ func _loop(source: AudioStreamWAV) -> AudioStreamWAV:
 
 func build() -> void:
 	if engine != null: return
+	var protected := false
+	for i in AudioServer.get_bus_effect_count(0):
+		if AudioServer.get_bus_effect(0, i).resource_name == "HEATSLIDE Peak Limit": protected = true
+	if not protected:
+		var limiter := AudioEffectHardLimiter.new()
+		limiter.resource_name = "HEATSLIDE Peak Limit"
+		limiter.pre_gain_db = 0
+		limiter.ceiling_db = -1
+		AudioServer.add_bus_effect(0, limiter)
 	_effects_bus()
 	engine = AudioStreamPlayer.new()
 	engine.bus = EFFECTS_BUS
@@ -106,11 +115,11 @@ func update(delta: float, speed_ratio: float, slip: float, driving: bool, nitro_
 	for key in cooldowns: cooldowns[key] = maxf(0, cooldowns[key] - delta)
 	if engine == null: return
 	var audible := enabled and driving and not suspended
-	var motor_gain := lerpf(-44, -37, clampf(speed_ratio, 0, 1.2))
+	var motor_gain := lerpf(-34, -27, clampf(speed_ratio, 0, 1.2))
 	engine.volume_db = move_toward(engine.volume_db, motor_gain if audible else -65.0, delta * 90)
 	engine.pitch_scale = lerpf(engine.pitch_scale, car_voice * (0.8 + speed_ratio * 0.75 + (0.3 if nitro_active else 0.0)), minf(1, delta * 5))
 	# Restore the prior tyre loop and response, keeping the balanced effects level.
-	skid.volume_db = move_toward(skid.volume_db, -39.0 if audible and slip > 0.22 else -65.0, delta * 110)
+	skid.volume_db = move_toward(skid.volume_db, -29.0 if audible and slip > 0.22 else -65.0, delta * 110)
 	skid.pitch_scale = 0.8 + speed_ratio * 0.3
 	var background := MUSIC_CHASE_DB if driving else (MUSIC_PAUSE_DB if paused else MUSIC_MENU_DB)
 	var music_gain := background + linear_to_db(maxf(0.001, music_level)) if music_level > 0.001 and enabled and not suspended else -70.0
@@ -123,5 +132,5 @@ func play(kind: String, gain := 0.0) -> void:
 	cursor += 1
 	player.stream = effects[kind]
 	player.pitch_scale = [0.98, 1.0, 1.025][cursor % 3]
-	player.volume_db = -22.0 + gain
+	player.volume_db = -12.0 + gain
 	player.play()

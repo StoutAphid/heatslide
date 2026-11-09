@@ -259,8 +259,6 @@ func refresh() -> void:
 			_settings_controls(510)
 			_button("settings_back", Rect2(56, 1140, 608, 76), "DONE", true)
 		game.Mode.OVER:
-			if game.takedowns == 0 and (game.progress.runs <= 5 or game.guest_intro_runs > 0) and game.mastery_rewards.is_empty():
-				_button("bait_practice", Rect2(40, 906, 640, 40), "TRY A CRASH BAIT / OPTIONAL")
 			var ready: int = game.progress.ready_job_credits()
 			_button("jobs", Rect2(40, 112, 640, 56), "CLAIM DAILY JOBS / +%d CR" % ready if ready > 0 else "DAILY JOBS / VIEW PROGRESS", ready > 0)
 			_button("retry", Rect2(40, 966, 640, 80), "ONE MORE RUN", true)
@@ -446,19 +444,12 @@ func _live() -> void:
 		_practice()
 		draw_set_transform(Vector2.ZERO)
 	elif game.hint_left > 0.0:
-		var hint_y := 1000 + live_extra_y if game.progress.control_mode != Controls.FLOATING else 1165 + live_extra_y
+		var hint_y := 1000 + live_extra_y if game.progress.control_mode == Controls.FIXED else 1165 + live_extra_y
 		Art.rounded(self, Rect2(60, hint_y, 600, 52), Color(0.05, 0.07, 0.08, 0.9), 6)
 		_center(game.hint, hint_y + 33, 18, Art.CYAN if "SHIELD" in game.hint or "NITRO" in game.hint else WHITE, true)
 
 func _driving_controls() -> void:
-	if game.progress.control_mode == Controls.BUTTONS:
-		for side in [-1, 1]:
-			var rect := Controls.turn_rect(side, size.y, game.tutorial >= 0, size.x)
-			var down: bool = side in game.turn_holds.values()
-			Art.rounded(self, rect, Color("47564b") if down else Color(0.06, 0.12, 0.14, 0.74), 24, Color(GOLD if down else WHITE, 0.55))
-			var center := rect.get_center()
-			draw_polyline(PackedVector2Array([center + Vector2(-side * 12, -19), center + Vector2(side * 9, 0), center + Vector2(-side * 12, 19)]), GOLD if down else WHITE, 5, true)
-		return
+	if game.progress.control_mode == Controls.BUTTONS: return
 	if game.pointer_down or game.progress.control_mode == Controls.FIXED:
 		var inverse := get_global_transform().affine_inverse()
 		var fixed: bool = game.progress.control_mode == Controls.FIXED
@@ -496,16 +487,16 @@ func _practice() -> void:
 	if step == game.Tutorial.Step.STEER:
 		if buttons_mode:
 			title = "HOLD TO TURN"
-			first = "Hold the left or right arrow to steer."
+			first = "Hold the left or right half to steer."
 			second = "Acceleration is automatic. Lift to go straight."
 		elif game.progress.control_mode == Controls.FIXED:
 			title = "DRAG THE STICK"
 			first = "Drag the bottom-centre stick to aim your car."
 			second = "The stick stays fixed. Lift to keep heading."
 	elif step == game.Tutorial.Step.RELEASE:
-		second = "Hold an arrow to turn again." if buttons_mode else ("Use the same fixed stick to turn again." if game.progress.control_mode == Controls.FIXED else second)
+		second = "Hold either screen half to turn again." if buttons_mode else ("Use the same fixed stick to turn again." if game.progress.control_mode == Controls.FIXED else second)
 	elif step == game.Tutorial.Step.DRIFT and buttons_mode:
-		first = "Keep holding an arrow to swing the rear out."
+		first = "Keep holding one screen half to swing the rear out."
 	if lesson.quick: second = ""
 	var chapter := "QUICK START / SKIP ANYTIME" if lesson.quick else "DRIVING / %d OF 4" % (step + 1)
 	var tint := GOLD
@@ -578,7 +569,7 @@ func _practice_focus() -> void:
 	var detail := ""
 	var tint := GOLD
 	if step == game.Tutorial.Step.STEER:
-		if game.progress.control_mode == Controls.BUTTONS: cue = "HOLD EITHER ARROW"
+		if game.progress.control_mode == Controls.BUTTONS: cue = "HOLD LEFT OR RIGHT"
 		elif game.progress.control_mode == Controls.FIXED: cue = "DRAG THE ROUND STICK"
 	elif step == game.Tutorial.Step.RELEASE: detail = "The car keeps moving on its own"
 	elif step == game.Tutorial.Step.DRIFT: detail = "Swing the back of the car out"

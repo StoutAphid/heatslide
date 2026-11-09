@@ -696,9 +696,6 @@ func action(id: String) -> void:
 				mode = Mode.TITLE
 			else:
 				finish_run("CHASE ENDED.")
-		"bait_practice":
-			start_run(true, true)
-			lesson.enter(self, Tutorial.Step.BAIT)
 		"help": start_run(true)
 		"lesson_try": lesson.try_power(self)
 		"lesson_next":
@@ -835,14 +832,11 @@ func _end_pointer(id: int) -> void:
 func _begin_pointer(point: Vector2, id: int) -> void:
 	if mode != Mode.PLAYING:
 		return
-	if tutorial >= 0 and screen_layout.landscape and (hud.get_global_transform().affine_inverse() * point).x > hud.size.x - 520: return
+	if progress.control_mode != Controls.BUTTONS and tutorial >= 0 and screen_layout.landscape and (hud.get_global_transform().affine_inverse() * point).x > hud.size.x - 520: return
 	if progress.control_mode == Controls.BUTTONS:
-		var local := hud.get_global_transform().affine_inverse() * point
-		for side in [-1, 1]:
-			if Controls.turn_rect(side, hud.size.y, tutorial >= 0, hud.size.x).has_point(local):
-				turn_holds[id] = side
-				pointer_down = true
-				pointer_id = id
+		turn_holds[id] = -1 if point.x < view_size.x * 0.5 else 1
+		pointer_down = true
+		pointer_id = id
 		return
 	if pointer_down: return
 	if progress.control_mode == Controls.FIXED and point.distance_to(fixed_stick_center()) > STICK_RADIUS * hud.scale.x * 1.45: return
@@ -901,7 +895,9 @@ func go_back() -> void:
 		Mode.OVER: action("home")
 
 func _move_pointer(point: Vector2, id: int) -> void:
-	if progress.control_mode == Controls.BUTTONS: return
+	if progress.control_mode == Controls.BUTTONS:
+		if turn_holds.has(id): turn_holds[id] = -1 if point.x < view_size.x * 0.5 else 1
+		return
 	if not pointer_down or pointer_id != id:
 		return
 	pointer_position = point

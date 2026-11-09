@@ -3,7 +3,7 @@ const Environments = preload("res://scripts/environments.gd")
 ## Staggered, separated scenery: open routes without infinite straight corridors.
 const CHUNK := 1280.0
 const PROP_SIZES := {"pine": Vector2(150, 156), "rock": Vector2(148, 112), "timber": Vector2(180, 108), "shelter": Vector2(174, 136), "forestry": Vector2(86, 168), "stump": Vector2(108, 104), "fallen_log": Vector2(188, 76), "camp_tent": Vector2(142, 132),
-		"basin": Vector2(310, 228), "boat_lift": Vector2(118, 200), "winch": Vector2(132, 120), "dock_hut": Vector2(168, 134), "mooring": Vector2(112, 106), "buoy_rack": Vector2(146, 90), "dock_container": Vector2(172, 108),
+		"basin": Vector2(368, 280), "boat_lift": Vector2(118, 200), "winch": Vector2(132, 120), "dock_hut": Vector2(168, 134), "mooring": Vector2(112, 106), "buoy_rack": Vector2(146, 90), "dock_container": Vector2(172, 108),
 		"mesa": Vector2(192, 142), "cactus_bed": Vector2(136, 122), "adobe": Vector2(174, 136), "shade_canopy": Vector2(164, 148), "water_tank": Vector2(120, 120), "ruins": Vector2(180, 94), "desert_rover": Vector2(92, 172),
 		"planter": Vector2(170, 108), "kiosk": Vector2(144, 132), "fountain": Vector2(172, 154), "solar_bay": Vector2(178, 126), "service_car": Vector2(92, 172), "sculpture": Vector2(112, 112), "flower_island": Vector2(154, 140),
 		"pool": Vector2(282, 210), "palm_island": Vector2(166, 154), "cabana": Vector2(162, 136), "parasol": Vector2(130, 130), "resort_cart": Vector2(86, 142), "juice_bar": Vector2(156, 116),

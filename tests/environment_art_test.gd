@@ -64,7 +64,7 @@ func run_checks() -> void:
 					var p: Vector2 = board.item.rect.get_center()
 					var a := image.get_pixelv(Vector2i(p))
 					var b := blank.get_pixelv(Vector2i(p))
-					check(absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) > 0.04, id + "/" + family + ": visible body renders near viewport edge")
+					check(absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) > 0.04, id + "/" + family + ": visible body renders near viewport edge (%s / body %s / ground %s)" % [shape, a, b])
 					var bottom: float = board.item.rect.end.y
 					if not board.item.hull.is_empty():
 						bottom = -INF

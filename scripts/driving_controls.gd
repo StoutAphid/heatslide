@@ -7,7 +7,7 @@ const LABELS := ["TOUCH STICK", "FIXED STICK", "LEFT / RIGHT"]
 const DESCRIPTIONS := [
 	"Touch anywhere, then drag toward your direction.",
 	"Drag the bottom-centre stick toward your direction.",
-	"Hold left or right to turn. Release to keep heading."
+	"Hold either half of the screen to turn. Release to go straight."
 ]
 
 static func clean(value: String) -> String:
@@ -18,5 +18,5 @@ static func stick_center(height: float, practice: bool, width := 720.0) -> Vecto
 	return Vector2(360, height - (454 if practice else 168))
 
 static func turn_rect(side: int, height: float, practice: bool, width := 720.0) -> Rect2:
-	if width > 1000: return Rect2(24 if side < 0 else width - (684 if practice else 164), height - 205, 140, 150)
-	return Rect2(24 if side < 0 else 556, height - (514 if practice else 228), 140, 128)
+	# Kept as a shared input/test geometry helper; no button is drawn.
+	return Rect2(0 if side < 0 else width * 0.5, 0, width * 0.5, height)

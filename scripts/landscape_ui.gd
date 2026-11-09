@@ -66,7 +66,6 @@ func refresh(h: Control) -> void:
 				h._button("claim" + str(i), Rect2(rect.position + Vector2(20, rect.size.y - 92), Vector2(rect.size.x - 40, 72)), "CLAIMED" if state.claimed else ("CLAIM" if ready else "IN PROGRESS"), ready, not ready)
 			h._button("play", Rect2(h.size.x - 492, bottom - 112, 464, 80), "START CHASE", true)
 		g.Mode.OVER:
-			if g.takedowns == 0 and (g.progress.runs <= 5 or g.guest_intro_runs > 0) and g.mastery_rewards.is_empty(): h._button("bait_practice", Rect2(40, 460, 640, 44), "TRY A CRASH BAIT / OPTIONAL")
 			h._button("jobs", Rect2(right, 128, 664, 80), "DAILY JOBS", g.progress.ready_job_credits() > 0)
 			h._button("retry", Rect2(right, bottom - 338, 664, 88), "ONE MORE RUN", true)
 			h._button("garage", Rect2(right, bottom - 230, 664, 80), g.garage_offer())
@@ -75,7 +74,7 @@ func refresh(h: Control) -> void:
 				h._button("revive", Rect2(right, 270, 320, 72), "TEST / REVIVE", false, g.revived)
 				h._button("double", Rect2(right + 344, 270, 320, 72), "TEST / DOUBLE", false, g.doubled)
 		g.Mode.PLAYING:
-			h._button("pause", Rect2(h.size.x - 104, 24, 76, 76), "II")
+			h._button("pause", Rect2(h.size.x - 90, 16, 62, 62), "II")
 			if g.tutorial >= 0:
 				var x: float = h.size.x - 488
 				if g.tutorial != Tutorial.Step.DONE: h._button("skip", Rect2(x + 308, bottom - 108, 148, 76), "SKIP")
@@ -214,27 +213,27 @@ func jobs(h: Control) -> void:
 
 func live(h: Control) -> void:
 	var g: Node2D = h.game
-	h.draw_rect(Rect2(-h.position / h.scale, Vector2(g.view_size.x / h.scale.x, 132 + h.position.y / h.scale.y)), Color("171c1e"))
-	h._text("SCORE" if g.tutorial < 0 else "PRACTICE SCORE", Vector2(28, 27), 17, UI.MUTED, true)
-	h._text(h.format_score(int(g.score)), Vector2(24, 79), 52, Art.WHITE, true)
-	h._text("BEST / " + h.format_score(maxi(g.progress.best, int(g.score))) if g.tutorial < 0 else "LEARN BY DOING", Vector2(28, 113), 20, Art.GOLD, true)
-	if g.multiplier > 1: h._text("x%d" % g.multiplier, Vector2(230, 74), 30, Art.GOLD, true)
+	h.draw_rect(Rect2(-h.position / h.scale, Vector2(g.view_size.x / h.scale.x, 94 + h.position.y / h.scale.y)), Color("171c1e"))
+	h._text("SCORE" if g.tutorial < 0 else "PRACTICE SCORE", Vector2(28, 18), 15, UI.MUTED, true)
+	h._text(h.format_score(int(g.score)), Vector2(24, 49), 36, Art.WHITE, true)
+	h._text("BEST / " + h.format_score(maxi(g.progress.best, int(g.score))) if g.tutorial < 0 else "LEARN BY DOING", Vector2(28, 79), 17, Art.GOLD, true)
+	if g.multiplier > 1: h._text("x%d" % g.multiplier, Vector2(190, 49), 24, Art.GOLD, true)
 	for i in 2:
 		var x: float = h.size.x - 260 + i * 53
-		Art.polygon(h, [Vector2(x + 10, 24), Vector2(x + 46, 24), Vector2(x + 34, 59), Vector2(x, 59)], Art.GOLD if g.player.health > i else Color("4c3431"))
-	h._wallet(Rect2(h.size.x - 272, 70, 150, 48), g.tokens if g.tutorial < 0 else g.lesson.coins, "", "", g.coin_pulse)
+		Art.polygon(h, [Vector2(x + 8, 15), Vector2(x + 38, 15), Vector2(x + 28, 39), Vector2(x, 39)], Art.GOLD if g.player.health > i else Color("4c3431"))
+	h._wallet(Rect2(h.size.x - 272, 48, 150, 36), g.tokens if g.tutorial < 0 else g.lesson.coins, "", "", g.coin_pulse)
 	var statuses: Array = g.powers.active_statuses(g.player)
-	var columns := maxi(1, floori((h.size.x - 680) / 254))
+	var columns := maxi(1, floori((h.size.x - 600) / 218))
 	for i in statuses.size():
 		var status: Dictionary = statuses[i]
-		var point := Vector2(322 + (i % columns) * 254, 10 + (i / columns) * 55)
+		var point := Vector2(280 + (i % columns) * 218, 8 + (i / columns) * 39)
 		var tint: Color = Art.power_color(status.kind)
-		Art.rounded(h, Rect2(point, Vector2(240, 48)), Color("203940"), 8)
-		h._text(status.label + " %.1fs" % status.left, point + Vector2(10, 24), 19, tint, true)
-		Art.rounded(h, Rect2(point + Vector2(10, 34), Vector2(maxf(2, 220 * status.left / status.total), 5)), tint, 2)
+		Art.rounded(h, Rect2(point, Vector2(204, 34)), Color("203940"), 8)
+		h._text(status.label + " %.1fs" % status.left, point + Vector2(8, 20), 18, tint, true)
+		Art.rounded(h, Rect2(point + Vector2(8, 27), Vector2(maxf(2, 188 * status.left / status.total), 3)), tint, 2)
 	h._driving_controls()
 	if g.tutorial >= 0: practice(h)
-	elif g.hint_left > 0: h._text(g.hint, Vector2(32, 174), 25, Art.GOLD, true)
+	elif g.hint_left > 0: h._text(g.hint, Vector2(32, 130), 22, Art.GOLD, true)
 
 func practice(h: Control) -> void:
 	var g: Node2D = h.game

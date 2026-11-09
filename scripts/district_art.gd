@@ -1,6 +1,7 @@
 extends RefCounted
 ## Native 2D scenery. Every raised silhouette fills its shared collision footprint.
 const Art = preload("res://scripts/art.gd")
+const Readable = preload("res://scripts/prop_readability.gd")
 const Detail = preload("res://scripts/scenery_detail.gd")
 
 static func poly(c: CanvasItem, points: Array, tint: Color) -> void:
@@ -113,14 +114,23 @@ static func boat(c: CanvasItem, r: Rect2, tint: Color) -> void:
 	if rotated:
 		c.draw_set_transform(r.get_center(), PI / 2)
 		r = Rect2(-Vector2(r.size.y, r.size.x) / 2, Vector2(r.size.y, r.size.x))
-	var a := r.position + r.size * Vector2(0.23, 0.12)
-	var b := r.position + r.size * Vector2(0.77, 0.88)
+	var a := r.position + r.size * Vector2(0.12, 0.10)
+	var b := r.position + r.size * Vector2(0.88, 0.90)
 	var middle := (a.x + b.x) / 2
-	poly(c, [Vector2(middle, a.y), Vector2(b.x, a.y + 25), b, Vector2(a.x, b.y), Vector2(a.x, a.y + 25)], Color("263e4b"))
-	poly(c, [Vector2(middle, a.y + 5), Vector2(b.x - 4, a.y + 28), b - Vector2(4, 5), Vector2(a.x + 4, b.y - 5), Vector2(a.x + 4, a.y + 28)], Color("e1dac3"))
-	Art.rounded(c, Rect2(middle - 18, a.y + 42, 36, maxf(20, b.y - a.y - 74)), tint, 3)
-	c.draw_rect(Rect2(middle - 13, a.y + 49, 26, 16), Color("31596a"))
-	c.draw_line(Vector2(middle, a.y + 20), Vector2(middle, a.y + 37), Color("7c9a9d"), 2, true)
+	var length := b.y - a.y
+	var width := b.x - a.x
+	poly(c, [Vector2(middle, a.y), Vector2(b.x, a.y + length * 0.22), Vector2(b.x - 2, b.y), Vector2(a.x + 2, b.y), Vector2(a.x, a.y + length * 0.22)], Color("254956"))
+	poly(c, [Vector2(middle, a.y + 5), Vector2(b.x - 4, a.y + length * 0.24), b - Vector2(6, 6), Vector2(a.x + 6, b.y - 6), Vector2(a.x + 4, a.y + length * 0.24)], Color("ece4c9"))
+	c.draw_polyline(PackedVector2Array([Vector2(a.x + 8, a.y + length * 0.29), Vector2(middle, a.y + 13), Vector2(b.x - 8, a.y + length * 0.29)]), Color("b7d1ca"), 2, true)
+	var cockpit := Rect2(a.x + 10, a.y + length * 0.44, width - 20, length * 0.46)
+	Art.rounded(c, cockpit, Color("264b5c"), 4)
+	Art.rounded(c, Rect2(cockpit.position + Vector2(5, 9), Vector2(cockpit.size.x - 10, cockpit.size.y * 0.32)), tint.darkened(0.25), 3)
+	Art.rounded(c, Rect2(cockpit.position + Vector2(5, cockpit.size.y * 0.64), Vector2(cockpit.size.x - 10, cockpit.size.y * 0.24)), tint.lightened(0.16), 3)
+	var glass := Rect2(a.x + 8, a.y + length * 0.32, width - 16, length * 0.12)
+	c.draw_rect(glass, Color("44879c"))
+	c.draw_line(glass.position + Vector2(2, 2), Vector2(glass.end.x - 2, glass.position.y + 2), Color("b1d8d4"), 2, true)
+	c.draw_line(Vector2(middle, glass.position.y), Vector2(middle, glass.end.y), Color("e6dabb"), 2, true)
+	Art.rounded(c, Rect2(middle - 8, b.y - 10, 16, 14), Color("29434e"), 2)
 	if rotated: c.draw_set_transform(Vector2.ZERO)
 
 static func parked(c: CanvasItem, r: Rect2, tint: Color, tracks := false, cart := false) -> void:
@@ -172,11 +182,14 @@ static func obstacle(c: CanvasItem, item: Dictionary, offset: Vector2, spec: Res
 	if f == "cherry": tint = Color("b87898")
 	if f == "snow_pine": tint = Color("3e6c70")
 	if f == "palm_island": tint = Color("537d59")
+	if f == "basin": tint = Color("c9d0ba")
 	var shape := body(c, r, item.get("hull", PackedVector2Array()), tint, f in ["cherry", "palm_island", "cactus_bed", "snow_pine", "flower_island"])
 	match f:
 		"basin", "pool":
 			water(c, r, Color("319faf") if f == "basin" else Color("52b8b8"), time, detailed, f == "pool")
-			if f == "basin" and v % 2 == 0: boat(c, r.grow(-27), Color("b87160"))
+			if f == "basin":
+				Readable.harbour(c, r, time, detailed)
+				boat(c, Rect2(r.position + Vector2(24, 26), Vector2(110, r.size.y - 52)), Color("d17f62"))
 			if f == "pool":
 				for x in [r.position.x + 27, r.position.x + 41]: c.draw_line(Vector2(x, r.end.y - 7), Vector2(x, r.end.y - 34), Color("ece6cf"), 3, true)
 		"boat_lift":
@@ -291,3 +304,4 @@ static func obstacle(c: CanvasItem, item: Dictionary, offset: Vector2, spec: Res
 			for i in 4: Art.rounded(c, Rect2(r.position + Vector2(8, 8 + i * (r.size.y - 16) / 4), Vector2(r.size.x - 16, (r.size.y - 22) / 4)), Color("9f856a"), 6)
 			poly(c, [r.position + Vector2(9, 6), Vector2(r.end.x - 9, r.position.y + 6), Vector2(r.end.x - 18, r.position.y + 28), r.position + Vector2(17, 35)], Color("dae9e4"))
 	Detail.finish(c, item, r, spec)
+	Readable.finish(c, item, r, spec)

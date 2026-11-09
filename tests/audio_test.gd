@@ -41,15 +41,15 @@ func run_checks() -> void:
 	check(sound.engine.pitch_scale < coupe_pitch * 0.95 and sound.engine.pitch_scale > coupe_pitch * 0.85, "Cars retain subtle engine voices without extreme pitch shifts")
 	sound.update(1, 1, 0.5, true)
 	check(sound.skid.volume_db > -45, "A real slide brings tyre audio into the mix")
-	check(sound.skid.stream.mix_rate == 22050 and absf(sound.skid.stream.get_length() - 0.35) < 0.001 and sound.skid.volume_db == -39, "Approved drift recording and response remain intact at the quieter phone mix")
+	check(sound.skid.stream.mix_rate == 22050 and absf(sound.skid.stream.get_length() - 0.35) < 0.001 and sound.skid.volume_db == -29, "Approved drift recording and response remain intact at the raised phone mix")
 	sound.set_preferences(true, 0.5, 0.5, 0.5)
 	sound.update(2, 1, 0.5, true)
 	var mix_bus := AudioServer.get_bus_index(Sound.EFFECTS_BUS)
-	check(sound.engine.volume_db <= -37 and sound.music.volume_db < -36 and sound.skid.volume_db == -39, "Equal 50 percent sliders retain quiet background music and the approved driving loops")
+	check(sound.engine.volume_db <= -27 and sound.music.volume_db < -26 and sound.skid.volume_db == -29, "Equal 50 percent sliders retain balanced background music and the approved driving loops")
 	check(sound.music.volume_db > sound.engine.volume_db + AudioServer.get_bus_volume_db(mix_bus) and sound.music.volume_db < sound.engine.volume_db + AudioServer.get_bus_volume_db(mix_bus) + 8, "Equal slider gains keep the music audible without its previous large lead over the engine")
 	sound.play("damage")
 	var cue: AudioStreamPlayer = sound.pool[(sound.cursor - 1) % sound.pool.size()]
-	check(cue.volume_db <= -22, "Impact cues use the reduced effects mix")
+	check(cue.volume_db <= -12, "Impact cues use the raised effects mix")
 	var mix := {"engine_db": sound.engine.volume_db, "skid_db": sound.skid.volume_db, "music_db": sound.music.volume_db, "cue_db": cue.volume_db, "effects_db": AudioServer.get_bus_volume_db(mix_bus), "master_db": AudioServer.get_bus_volume_db(0)}
 	var report := FileAccess.open("res://qa/audio-mix-gains.json", FileAccess.WRITE)
 	report.store_string(JSON.stringify(mix, "  "))
@@ -58,9 +58,21 @@ func run_checks() -> void:
 	sound.update(2, 1, 0.5, true)
 	sound.play("coin")
 	var full_cue: AudioStreamPlayer = sound.pool[(sound.cursor - 1) % sound.pool.size()]
-	check(sound.music.volume_db <= -30 and full_cue.volume_db > sound.music.volume_db + 8, "At all sliders 100 percent, pickup and impact cues have clear headroom over background music")
+	check(sound.music.volume_db <= -20 and full_cue.volume_db > sound.music.volume_db + 8, "At all sliders 100 percent, pickup and impact cues have clear headroom over background music")
+	var capture := AudioEffectCapture.new()
+	capture.buffer_length = 0.5
+	AudioServer.add_bus_effect(0, capture)
+	capture.clear_buffer()
+	sound.cooldowns.clear()
+	for kind in sound.effects: sound.play(kind)
+	await create_timer(0.16).timeout
+	var samples := capture.get_buffer(capture.get_frames_available())
+	var peak := 0.0
+	for sample in samples: peak = maxf(peak, maxf(absf(sample.x), absf(sample.y)))
+	check(not samples.is_empty() and peak <= 0.90, "Real full-volume overlapping music/effects mix stays below clipping")
+	AudioServer.remove_bus_effect(0, AudioServer.get_bus_effect_count(0) - 1)
 	sound.update(2, 0, 0, false)
-	check(sound.music.volume_db < -35, "Title and garage music use the same quieter background balance")
+	check(sound.music.volume_db < -25, "Title and garage music use the same background balance")
 	sound.set_preferences(true, 1, 0.55, 0)
 	sound.update(2, 1, 0.5, true)
 	var effects_bus := AudioServer.get_bus_index(Sound.EFFECTS_BUS)

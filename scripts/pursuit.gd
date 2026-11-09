@@ -108,7 +108,8 @@ func add_enemy(point: Vector2, target: Vector2, speed: float, fast := false) -> 
 func step(delta: float, player: RefCounted, world: RefCounted, camera: Vector2, rng: RandomNumberGenerator, elapsed: float, auto_spawn := true) -> Array[Dictionary]:
 	var events: Array[Dictionary] = []
 	var visible := Rect2(camera - view_size * 0.5, view_size)
-	var play_area := Rect2(visible.position + Vector2(20, 146), view_size - Vector2(40, 166))
+	var hud_top := 100.0 if view_size.x > view_size.y else 146.0
+	var play_area := Rect2(visible.position + Vector2(20, hud_top), view_size - Vector2(40, hud_top + 20))
 	if player.velocity.length() > 80:
 		var heading: float = player.velocity.angle()
 		if has_observation:
@@ -237,8 +238,8 @@ func step(delta: float, player: RefCounted, world: RefCounted, camera: Vector2, 
 			dead[enemy.id] = true
 			continue
 		distance = car.position.distance_to(player.position)
-		if distance > 48 and distance < 83: enemy.near = true
-		if enemy.near and not enemy.awarded and distance > 105:
+		if distance > 48 and distance < 94: enemy.near = true
+		if enemy.near and not enemy.awarded and distance > 116 and Collision.swept_car_contact(car, player).is_empty():
 			enemy.awarded = true
 			events.append({"kind": "near", "pos": car.position})
 		if _player_contact(enemy, player, events):
