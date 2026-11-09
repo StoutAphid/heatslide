@@ -76,10 +76,8 @@ func run_checks() -> void:
 	click("jobs_back")
 	check(game.mode == Game.Mode.OVER, "Board navigation preserves the results screen")
 	click("garage")
-	touch("jobs")
-	check(game.mode == Game.Mode.JOBS and game.jobs_return_mode == Game.Mode.GARAGE, "Garage jobs tab opens the same saved board")
-	touch("jobs_back")
-	check(game.mode == Game.Mode.GARAGE and game.hud.buttons.garage_packages.visible, "Garage Back restores the garage tabs")
+	check(game.mode == Game.Mode.GARAGE and not game.hud.buttons.jobs.visible, "Garage removes Daily Jobs while preserving its actual package tabs")
+	check(game.hud.buttons.garage_packages.visible and game.hud.buttons.garage_mastery.visible, "Garage retains the two relevant sections")
 	await game._snapshot("36-jobs-garage")
 	game.start_run(false)
 	game.pickup = {"kind": "cache", "pos": Vector2(120, -300)}
@@ -104,10 +102,10 @@ func run_checks() -> void:
 	click("garage")
 	await process_frame
 	await game._snapshot("42-garage-button-bounds")
-	check(game.hud.buttons.jobs.get_rect() == Rect2(484, 686, 208, 42), "Long results label shrinks to the exact garage Daily Jobs tab bounds")
+	check(not game.hud.buttons.jobs.visible, "Daily Jobs cannot reappear after results-to-garage navigation")
 	check(game.hud.buttons.home.get_rect() == Rect2(28, 28, 104, 48), "Long results Home label shrinks to the compact garage Back button")
-	var tabs := [game.hud.buttons.garage_packages, game.hud.buttons.garage_mastery, game.hud.buttons.jobs]
-	check(tabs.all(func(button): return button.get_rect().end.x <= 692) and not tabs[0].get_rect().intersects(tabs[1].get_rect()) and not tabs[1].get_rect().intersects(tabs[2].get_rect()), "All three garage tabs stay inside the panel without overlapping")
+	var tabs := [game.hud.buttons.garage_packages, game.hud.buttons.garage_mastery]
+	check(tabs.all(func(button): return button.get_rect().end.x <= 692) and not tabs[0].get_rect().intersects(tabs[1].get_rect()), "Two larger garage tabs fit without overlapping")
 	game.free()
 	print("JOBS INPUT: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

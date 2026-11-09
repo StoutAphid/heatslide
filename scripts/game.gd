@@ -157,7 +157,7 @@ func _ready() -> void:
 		progress.startup_job_credits = 0
 	get_tree().auto_accept_quit = false
 	get_tree().quit_on_go_back = false
-	if progress.runs > 0 and progress.hub_tour_step < 5: hub_guide.start()
+	if progress.runs > 0 and progress.hub_tour_step < 5: hub_guide.finish()
 	if capture_mode:
 		call_deferred("_capture_previews")
 
@@ -192,6 +192,7 @@ func car_index() -> int:
 	return 0
 
 func start_run(practice := false, short_intro := false) -> void:
+	if hud != null: hud.milestone.visible = false
 	_sync_daily_jobs()
 	mode = Mode.PLAYING
 	elapsed = 0.0
@@ -521,13 +522,9 @@ func finish_run(reason := "WRECKED.") -> void:
 	_reset_input()
 	_settle_result()
 	sound.play("wreck", -2)
-	for track in progress.TRACK_COUNT:
-		var cost := progress.upgrade_cost(run_car_id, track)
-		if cost > 0 and progress.credits >= cost:
-			show_hint("GARAGE: %s / %d CR" % [progress.TRACK_NAMES[track], cost], 30)
-			break
 	hud.refresh()
 	if progress.hub_tour_step < 5: hub_guide.finish()
+	hud.milestone.present()
 
 func _settle_result() -> void:
 	if tutorial >= 0: return
@@ -726,7 +723,9 @@ func action(id: String) -> void:
 		"garage_guide":
 			mode = Mode.TITLE
 			hub_guide.start(true)
-		"car0", "car1", "car2", "car3", "car4", "car5": garage_index = int(id.right(1))
+		"car0", "car1", "car2", "car3", "car4", "car5":
+			garage_index = int(id.right(1))
+			hint_left = 0
 		"garage_packages": garage_tab = 0
 		"garage_mastery": garage_tab = 1
 		"cosmetic0", "cosmetic1", "cosmetic2":
@@ -882,6 +881,9 @@ func _on_screen_changed() -> void:
 	queue_redraw()
 
 func go_back() -> void:
+	if hud != null and hud.milestone.visible:
+		hud.milestone.dismiss()
+		return
 	if export_busy: return # The native picker owns Back/Cancel until it returns.
 	if hub_guide != null and hub_guide.visible:
 		hub_guide.finish()
@@ -1067,20 +1069,20 @@ func _draw_garage_showcase() -> void:
 	var extra: float = screen_layout.extra_y
 	draw_rect(Rect2(0, 0, 720, screen_layout.live_height), Color("11232c"))
 	Art.polygon(self, [Vector2(0, 0), Vector2(720, 0), Vector2(720, 120), Vector2(0, 310)], Color("192f39"))
-	Art.rounded(self, Rect2(28, 190, 664, 220 + extra * 0.4), Color("1b333d"), 18, Color("3b5660"))
-	Art.polygon(self, [Vector2(71, 392 + extra * 0.4), Vector2(649, 392 + extra * 0.4), Vector2(609, 227), Vector2(111, 227)], Color("25434d"))
+	Art.rounded(self, Rect2(28, 190, 664, 184 + extra * 0.4), Color("1b333d"), 18, Color("3b5660"))
+	Art.polygon(self, [Vector2(71, 354 + extra * 0.4), Vector2(649, 354 + extra * 0.4), Vector2(609, 227), Vector2(111, 227)], Color("25434d"))
 	for i in range(1, 7):
 		var x := 90 + i * 77.0
-		draw_line(Vector2(x, 391 + extra * 0.4), Vector2(360 + (x - 360) * 0.8, 230), Color(Art.WHITE, 0.035), 1, true)
-	draw_line(Vector2(75, 393 + extra * 0.4), Vector2(645, 393 + extra * 0.4), Color(spec.accent, 0.5), 3, true)
-	draw_line(Vector2(66, 384 + extra * 0.4), Vector2(100, 244), Color(Art.CYAN, 0.24), 2, true)
-	draw_line(Vector2(654, 384 + extra * 0.4), Vector2(620, 244), Color(Art.CYAN, 0.24), 2, true)
+		draw_line(Vector2(x, 353 + extra * 0.4), Vector2(360 + (x - 360) * 0.8, 230), Color(Art.WHITE, 0.035), 1, true)
+	draw_line(Vector2(75, 355 + extra * 0.4), Vector2(645, 355 + extra * 0.4), Color(spec.accent, 0.5), 3, true)
+	draw_line(Vector2(66, 346 + extra * 0.4), Vector2(100, 244), Color(Art.CYAN, 0.24), 2, true)
+	draw_line(Vector2(654, 346 + extra * 0.4), Vector2(620, 244), Color(Art.CYAN, 0.24), 2, true)
 	_showroom_section(0.2)
-	var center := Vector2(360, 296)
+	var center := Vector2(360, 280)
 	for i in range(5, 0, -1):
 		draw_circle(center, 64 + i * 12, Color(spec.accent, 0.012))
 	var motion := clock_time if progress.effects else 0.0
-	_menu_car(center, -0.61 + sin(motion * 0.5) * 0.006, garage_index, Color.WHITE, 2.35, 0.0, motion, false, progress.cosmetics[spec.id])
+	_menu_car(center, -0.61 + sin(motion * 0.5) * 0.006, garage_index, Color.WHITE, 2.0, 0.0, motion, false, progress.cosmetics[spec.id])
 
 func _draw_home_showcase() -> void:
 	var motion := clock_time if progress.effects else 0.0

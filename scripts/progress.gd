@@ -34,6 +34,8 @@ var mastery_records: Dictionary = {}
 var mastery_earned: Dictionary = {}
 var cosmetics: Dictionary = {}
 var migration_refund := 0
+var upgrade_prompt_seen := false
+var environment_prompt_seen := false
 var power_tips: Array = []
 var learned := false
 var control_mode := Controls.FLOATING
@@ -122,6 +124,8 @@ func load_save() -> void:
 			for i in mini(look.size(), 3): cosmetics[id][i] = clampi(int(look[i]), 0, 1) if mastery_unlocked(id, i) else 0
 	selected = str(cfg.get_value("progress", "selected", "hatch"))
 	if selected not in owned: selected = "hatch"
+	upgrade_prompt_seen = bool(cfg.get_value("settings", "upgrade_prompt_seen", false))
+	environment_prompt_seen = bool(cfg.get_value("settings", "environment_prompt_seen", false))
 	power_tips = cfg.get_value("settings", "power_tips", [])
 	learned = bool(cfg.get_value("settings", "learned", false))
 	control_mode = Controls.clean(str(cfg.get_value("settings", "control_mode", Controls.FLOATING)))
@@ -168,6 +172,8 @@ func save() -> Error:
 		cfg.set_value("progress", pair[0], pair[1])
 	cfg.set_value("settings", "learned", learned)
 	cfg.set_value("settings", "power_tips", power_tips)
+	cfg.set_value("settings", "upgrade_prompt_seen", upgrade_prompt_seen)
+	cfg.set_value("settings", "environment_prompt_seen", environment_prompt_seen)
 	cfg.set_value("settings", "control_mode", Controls.clean(control_mode))
 	cfg.set_value("settings", "hub_tour_step", hub_tour_step)
 	cfg.set_value("settings", "sound", sound)

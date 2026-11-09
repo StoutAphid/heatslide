@@ -27,7 +27,7 @@ static func menu_shift(page: String, anchor: float, extra: float) -> float:
 			if anchor >= 1150: fraction = 1.0
 			elif anchor >= 1016: fraction = 0.8
 			elif anchor >= 880: fraction = 0.6
-			elif anchor >= 428: fraction = 0.4
+			elif anchor >= 390: fraction = 0.4
 			elif anchor >= 190: fraction = 0.2
 		"JOBS":
 			if anchor >= 1000: fraction = 1.0

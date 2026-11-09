@@ -27,10 +27,7 @@ func refresh(h: Control) -> void:
 				h._button("end", Rect2(40, 258, 644, 76), "LEAVE PRACTICE" if g.tutorial >= 0 else "END RUN / BANK CREDITS")
 			else:
 				if g.Playtest.testing_build():
-					h._button("export_playtest", Rect2(40, 456, 408, 72), "EXPORT PLAYTEST DATA", false, g.export_busy)
-					h._button("new_tester", Rect2(464, 456, 220, 72), "NEW TESTER")
-				h._button("help", Rect2(40, bottom - 220, 310, 76), "DRIVING TUTORIAL")
-				h._button("garage_guide", Rect2(370, bottom - 220, 314, 76), "GARAGE TOUR")
+					h._button("export_playtest", Rect2(40, 456, 644, 72), "EXPORT PLAYTEST DATA", false, g.export_busy)
 				h._button("settings_back", Rect2(40, bottom - 120, 644, 80), "DONE", true)
 			h._button("sound", Rect2(right, 124, 664, 76), "SOUND / " + ("ON" if g.progress.sound else "OFF"))
 			h._button("effects", Rect2(right, bottom - 116, 664, 76), "REDUCED EFFECTS / " + ("OFF" if g.progress.effects else "ON"))
@@ -43,18 +40,15 @@ func refresh(h: Control) -> void:
 				slider.visible = true
 		g.Mode.GARAGE:
 			h._button("home", Rect2(28, 24, 140, 64), "< BACK")
-			for i in 6:
-				h._button("car" + str(i), Rect2(28 + 112 * i, 438, 104, 82), "")
-				h._clear_button_surface("car" + str(i))
+			h.carousel.configure(Rect2(28, 412, 664, 132))
 			var spec: Resource = g.CARS[g.garage_index]
 			var owned: bool = spec.id in g.progress.owned
 			var equipped: bool = spec.id == g.progress.selected
 			h._button("equip", Rect2(28, bottom - 194, 664, 76), ("EQUIPPED" if equipped else "EQUIP CAR") if owned else "BUY / " + h.format_score(spec.cost) + " CR", not equipped, equipped or (not owned and g.progress.credits < spec.cost))
 			h._button("play", Rect2(28, bottom - 100, 664, 76), "DRIVE / " + g.progress.CAR_NAMES[g.car_index()], true)
-			h._button("garage_packages", Rect2(right, 110, 208, 64), "PACKAGES", false, false, g.garage_tab == 0)
-			h._button("garage_mastery", Rect2(right + 228, 110, 208, 64), "MASTERY & LOOKS", false, false, g.garage_tab == 1)
+			h._button("garage_packages", Rect2(right, 110, 326, 64), "PACKAGES", false, false, g.garage_tab == 0)
+			h._button("garage_mastery", Rect2(right + 338, 110, 326, 64), "MASTERY & LOOKS", false, false, g.garage_tab == 1)
 			h.buttons.garage_mastery.add_theme_font_size_override("font_size", 20)
-			h._button("jobs", Rect2(right + 456, 110, 208, 64), "DAILY JOBS")
 			for i in 3:
 				var rect := Rect2(right, 198 + i * 170, 664, 150)
 				if g.garage_tab == 0:
@@ -169,20 +163,15 @@ func garage(h: Control, right: float) -> void:
 	h._text(spec.title, Vector2(28, 154), 38, spec.accent, true)
 	h._text(spec.subtitle, Vector2(28, 190), 23, Art.WHITE)
 	wallet(h, Vector2(right + 300, 64))
-	panel(h, Rect2(28, 214, 664, 200))
+	panel(h, Rect2(28, 214, 664, 184))
 	car(h, Vector2(360, 311), g.garage_index, 2.5)
-	for i in 6:
-		var rect := Rect2(28 + i * 112, 438, 104, 82)
-		Art.rounded(h, rect, Color("29434c"), 10, g.CARS[i].accent if i == g.garage_index else Color("3a5863"))
-		car(h, rect.position + Vector2(52, 28), i, 0.48)
-		h._text(g.progress.CAR_NAMES[i], rect.position + Vector2(0, 71), 16, Art.WHITE, true, 104, HORIZONTAL_ALIGNMENT_CENTER)
 	var levels: Array = g.progress.upgrades[spec.id]
 	var stats: Array[int] = GarageStats.ratings(spec, levels)
 	for i in 3:
 		var x := 28 + i * 226
-		panel(h, Rect2(x, 540, 212, 52))
-		h._text(["SPEED", "ACCELERATION", "AGILITY"][i], Vector2(x + 12, 563), 18, Art.WHITE, true)
-		h._text("%d / 100" % stats[i], Vector2(x + 12, 587), 23, spec.accent, true)
+		panel(h, Rect2(x, 554, 212, 52))
+		h._text(["SPEED", "ACCELERATION", "AGILITY"][i], Vector2(x + 12, 576), 18, Art.WHITE, true)
+		h._text("%d / 100" % stats[i], Vector2(x + 12, 601), 23, spec.accent, true)
 	for i in 3:
 		var rect := Rect2(right, 198 + i * 170, 664, 150)
 		panel(h, rect)
