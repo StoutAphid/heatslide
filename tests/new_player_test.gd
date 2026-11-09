@@ -60,7 +60,7 @@ func run_checks() -> void:
 	game.score = 125
 	game.finish_run()
 	var wallet: int = game.progress.credits
-	check(game.starter_reward == 150 and wallet == game.result_credits + 150, "Three finite goals pay separately from run earnings")
+	check(wallet == game.result_credits, "Results pay only the earned run credits without starter bonuses")
 	game._settle_result()
 	check(game.progress.credits == wallet, "Repeated results do not pay goals or earnings twice")
 	game.progress.save_path = "res://qa/new-player-fixture.cfg"
@@ -68,7 +68,7 @@ func run_checks() -> void:
 	var loaded := Game.Progress.new()
 	loaded.save_path = game.progress.save_path
 	loaded.load_save()
-	check(loaded.starter_paid == [true, true, true] and loaded.record_starter([10, 1, 1]) == 0, "Starter ownership survives reload without another payout")
+	check(loaded.credits == wallet, "Saved wallet survives reload without generating a bonus")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(loaded.save_path))
 	for spec in Game.CARS:
 		var stock := Stats.ratings(spec, [0, 0, 0])
@@ -95,5 +95,14 @@ func run_checks() -> void:
 		game.mode = Game.Mode.GARAGE
 		game.hud.refresh()
 		await game._snapshot("024-garage-" + str(shape.x))
+	game.start_run(false)
+	var enemy: Dictionary = game.pursuit.add_enemy(Vector2(160, -155), game.player.position, 430)
+	enemy.windup = 0.4
+	enemy.ram_target = Vector2(-150, -155)
+	await game._snapshot("0241-chase-no-lines")
+	game.tokens = 10
+	game.score = 125
+	game.finish_run()
+	await game._snapshot("0241-results-no-starter")
 	print("NEW PLAYER: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

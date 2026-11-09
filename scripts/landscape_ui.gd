@@ -152,7 +152,6 @@ func draw(h: Control) -> void:
 			h._text("BANKED +%d CR" % g.result_credits, Vector2(40, 555), 48, Art.GOLD, true)
 			h._wallet(Rect2(40, 580, 310, 66), g.progress.credits, "CR", "WALLET")
 			h._wallet(Rect2(370, 580, 310, 66), g.tokens, "", "RUN COINS")
-			if g.starter_reward > 0: h._text("STARTER GOALS +%d CR" % g.starter_reward, Vector2(40, 700), 22, Art.CYAN)
 			if not g.mastery_rewards.is_empty(): lines(h, "NEW LOOK / " + g.mastery_rewards[0], Vector2(40, 670), 640, 24, Art.CYAN)
 			if not g.environment_rewards.is_empty():
 				panel(h, Rect2(right, 355, 664, 68))

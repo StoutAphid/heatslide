@@ -68,15 +68,15 @@ func entry_point(viewport: Rect2, direction: Vector2) -> Vector2:
 
 func active_limit(elapsed: float) -> int:
 	var limit := 1
-	for threshold in [24.0, 44.0, 66.0, 90.0, 118.0, 150.0, 186.0]:
+	for threshold in [24.0, 44.0, 62.0, 82.0, 106.0, 134.0, 166.0]:
 		if elapsed >= threshold: limit += 1
 	return limit
 
 func spawn_interval(elapsed: float) -> float:
-	return lerpf(4.6, 1.3, clampf(elapsed / 180.0, 0, 1))
+	return lerpf(4.6, 1.15, clampf(elapsed / 166.0, 0, 1))
 
 func pressure(elapsed: float) -> float:
-	return smoothstep(20.0, 200.0, elapsed)
+	return smoothstep(20.0, 170.0, elapsed)
 
 func predict_position(player: RefCounted, seconds: float) -> Vector2:
 	# Estimate a curved trajectory from movement already seen, including drifts.
@@ -185,7 +185,7 @@ func step(delta: float, player: RefCounted, world: RefCounted, camera: Vector2, 
 				enemy.windup = 0.4 if introductory and elapsed < 40 else 0.25
 				enemy.ram_left = 1.5 if introductory and elapsed < 40 else (0.85 if not enemy.fast else 1.0)
 				enemy.bait_left = 3.0
-				enemy.ram_cooldown = lerpf(2.6, 1.5, heat)
+				enemy.ram_cooldown = lerpf(2.6, 1.35, heat)
 				var strike: Vector2 = predict_position(player, RAM_LEAD_SECONDS)
 				enemy.ram_target = strike + (strike - car.position).normalized() * 280
 		var aim: Vector2 = enemy.target

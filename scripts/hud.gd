@@ -712,8 +712,6 @@ func _results() -> void:
 	if not game.ads.available():
 		_wallet(Rect2(40, 830, 310, 66), game.progress.credits, "CR", "WALLET")
 		_wallet(Rect2(370, 830, 310, 66), game.tokens, "", "RUN COINS")
-	if game.starter_reward > 0:
-		_text("STARTER GOALS +%d CR" % game.starter_reward, Vector2(400, 790), 18, Art.CYAN, true, 275)
 	if not game.mastery_rewards.is_empty():
 		var reward_text: String = "NEW LOOK / " + game.mastery_rewards[0] if game.mastery_rewards.size() == 1 else "%d NEW LOOKS / EQUIP IN GARAGE" % game.mastery_rewards.size()
 		Art.rounded(self, Rect2(40, 906, 640, 40), UI.PANEL, 8, Color("477078"))

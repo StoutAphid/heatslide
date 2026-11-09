@@ -34,8 +34,6 @@ var mastery_records: Dictionary = {}
 var mastery_earned: Dictionary = {}
 var cosmetics: Dictionary = {}
 var migration_refund := 0
-var starter_counts: Array = [0, 0, 0]
-var starter_paid: Array = [false, false, false]
 var power_tips: Array = []
 var learned := false
 var control_mode := Controls.FLOATING
@@ -124,9 +122,6 @@ func load_save() -> void:
 			for i in mini(look.size(), 3): cosmetics[id][i] = clampi(int(look[i]), 0, 1) if mastery_unlocked(id, i) else 0
 	selected = str(cfg.get_value("progress", "selected", "hatch"))
 	if selected not in owned: selected = "hatch"
-	for i in 3:
-		starter_counts[i] = maxi(0, int(cfg.get_value("starter", "count%d" % i, 0)))
-		starter_paid[i] = bool(cfg.get_value("starter", "paid%d" % i, runs > 0))
 	power_tips = cfg.get_value("settings", "power_tips", [])
 	learned = bool(cfg.get_value("settings", "learned", false))
 	control_mode = Controls.clean(str(cfg.get_value("settings", "control_mode", Controls.FLOATING)))
@@ -165,9 +160,6 @@ func _migrate_levels(id: String, row: Array, version: int) -> void:
 
 func save() -> Error:
 	var cfg := ConfigFile.new()
-	for i in 3:
-		cfg.set_value("starter", "count%d" % i, starter_counts[i])
-		cfg.set_value("starter", "paid%d" % i, starter_paid[i])
 	cfg.set_value("progress", "version", SCHEMA)
 	cfg.set_value("environments", "selected", selected_environment)
 	cfg.set_value("environments", "owned", owned_environments)
@@ -237,16 +229,6 @@ func upgrade(id: String, index: int) -> bool:
 	credits -= cost
 	upgrades[id][index] = 1
 	return true
-
-func record_starter(deltas: Array) -> int:
-	var paid := 0
-	for i in 3:
-		starter_counts[i] += maxi(0, int(deltas[i]))
-		if not starter_paid[i] and starter_counts[i] >= [10, 1, 1][i]:
-			starter_paid[i] = true
-			paid += 50
-	credits += paid
-	return paid
 
 func package_count(id: String) -> int:
 	var total := 0

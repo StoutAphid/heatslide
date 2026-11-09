@@ -101,8 +101,6 @@ var trail_left := 0.0
 var shake := 0.0
 var hint := ""
 var hint_left := 0.0
-var starter_banked: Array = [0, 0, 0]
-var starter_reward := 0
 var guest_intro_runs := 0
 var tester_segment := false
 var guest_power_tips: Array = []
@@ -210,8 +208,6 @@ func start_run(practice := false, short_intro := false) -> void:
 	job_day_score_start = 0
 	job_banked_stats.clear()
 	job_run_sequences = progress.jobs.map(func(job): return job.sequence)
-	starter_banked = [0, 0, 0]
-	starter_reward = 0
 	mastery_rewards.clear()
 	environment_rewards.clear()
 	near_misses = 0
@@ -544,13 +540,6 @@ func _settle_result() -> void:
 	progress.credits += maxi(0, result_credits - credited)
 	playtest.transaction("run_reward", wallet_before, progress.credits, {"base_credits": base, "doubled": doubled})
 	credited = result_credits
-	var starter_now: Array = [tokens, pickups_collected, takedowns]
-	var starter_deltas: Array = []
-	for i in 3: starter_deltas.append(maxi(0, int(starter_now[i]) - int(starter_banked[i])))
-	starter_banked = starter_now
-	var starter_before := progress.credits
-	starter_reward += progress.record_starter(starter_deltas)
-	playtest.transaction("starter_reward", starter_before, progress.credits)
 	progress.best = maxi(progress.best, int(score))
 	progress.total_takedowns += maxi(0, takedowns - credited_takedowns)
 	progress.refresh_environments()
@@ -1170,10 +1159,6 @@ func _draw_world() -> void:
 		var opacity := smoothstep(0, PICKUP_FADE_TIME, remaining)
 		Art.powerup(self, pickup.pos + offset, pickup.kind, clock_time, opacity, remaining / PICKUP_LIFETIME)
 	for enemy in pursuit.enemies:
-		if enemy.get("windup", 0) > 0:
-			var origin: Vector2 = enemy.car.position + offset
-			var direction: Vector2 = (enemy.ram_target - enemy.car.position).normalized()
-			draw_line(origin + direction * 45, origin + direction * 180, Color(Art.RED, 0.65), 3, true)
 		Art.car(self, enemy.car.position + offset, enemy.car.heading, 1 if enemy.fast else 0, Art.RED if enemy.armor == 2 else Art.RED.darkened(0.22), 1.0, enemy.car.steering, clock_time + enemy.id * 0.2, true)
 		if enemy.knock_left > 0: draw_arc(enemy.car.position + offset, 37, 0, TAU, 24, Color(Art.power_color("shockwave"), minf(1, enemy.knock_left / Powerups.SHOCK_KNOCK_TIME)), 2, true)
 	if player.shield > 0.0 or player.nitro > 0:

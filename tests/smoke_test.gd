@@ -159,7 +159,7 @@ func run_checks() -> void:
 	game.elapsed = 60
 	game.takedowns = 3
 	game.finish_run()
-	check(game.result_credits == 142 and game.progress.credits == wallet_before + 142 + game.starter_reward, "Results bank score, token and survival credits")
+	check(game.result_credits == 142 and game.progress.credits == wallet_before + 142, "Results bank score, token and survival credits")
 	var banked: int = game.progress.credits
 	var completed: int = game.progress.runs
 	game._settle_result()
@@ -238,7 +238,7 @@ func _test_world() -> void:
 	check(chase.enemies.size() == chase.warnings.size() and chase.enemies.all(func(enemy): return enemy.entry_left == 0 and enemy.car.velocity.length() > 300), "Every warning is backed by a real car already approaching at speed")
 	chase.step(0.1, player, world, Vector2.ZERO, random, 0, false)
 	check(chase.enemies.all(func(enemy): return enemy.car.velocity.length() > 100), "Announced arrivals keep moving toward the chase")
-	check(chase.active_limit(0) == 1 and chase.active_limit(22) == 1 and chase.active_limit(50) == 3 and chase.active_limit(110) == 5 and chase.active_limit(200) == 8, "Pursuit begins gently and ramps gradually from one to eight")
+	check(chase.active_limit(0) == 1 and chase.active_limit(22) == 1 and chase.active_limit(50) == 3 and chase.active_limit(110) == 6 and chase.active_limit(200) == 8, "Pursuit begins gently and ramps gradually from one to eight")
 	check(chase.spawn_interval(0) > chase.spawn_interval(60) and chase.spawn_interval(60) > chase.spawn_interval(150), "Reinforcements keep arriving faster as the run continues")
 	# A fully clear road isolates catch-up speed from random map difficulty.
 	world.chunks.clear()
