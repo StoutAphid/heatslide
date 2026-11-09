@@ -1,0 +1,17 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/car_spec.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = "coupe"
+title = "VANTA / COUPE"
+subtitle = "Fastest car. Wide turns and long, loose slides."
+cost = 2400
+style = 1
+accent = Color(0.65, 0.55, 0.96, 1)
+speed = 505.0
+turn_rate = 2.85
+steering_gain = 2.7
+grip = 2.0
+acceleration = 760.0
+body_half_length = 43.0
+body_half_width = 26.0

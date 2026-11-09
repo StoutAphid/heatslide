@@ -1,0 +1,17 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/car_spec.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = "gt"
+title = "WRAITH / GT"
+subtitle = "High speed. Smooth arcs. A measured long slide."
+cost = 19000
+style = 4
+accent = Color(0.48, 0.76, 1, 1)
+speed = 495.0
+turn_rate = 3.15
+steering_gain = 3.05
+grip = 3.4
+acceleration = 840.0
+body_half_length = 44.0
+body_half_width = 26.0

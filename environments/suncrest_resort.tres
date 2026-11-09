@@ -1,0 +1,18 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/environment_spec.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = "suncrest_resort"
+title = "Suncrest Resort"
+description = "Limestone courtyards / palms and pools"
+ground = Color(0.76, 0.725, 0.588, 1)
+paving = Color(0.85, 0.808, 0.682, 1)
+gravel = Color(0.69, 0.729, 0.557, 1)
+foliage = Color(0.25, 0.51, 0.392, 1)
+accent = Color(0.91, 0.65, 0.51, 1)
+families = PackedStringArray("pool", "palm_island", "cabana", "parasol", "resort_cart", "juice_bar")
+landmarks = PackedStringArray("pool_court", "palm_garden", "cabana_cluster", "sun_terrace", "service_stop", "juice_court")
+landmark_families = PackedStringArray("pool,palm_island,parasol", "palm_island,palm_island,cabana", "cabana,parasol,palm_island", "parasol,pool,parasol", "resort_cart,cabana,palm_island", "juice_bar,parasol,palm_island")
+seed_salt = 11279
+minimum_gap = 230.0
+unlock_cost = 1500

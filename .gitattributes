@@ -1,0 +1,18 @@
+# Keep text history consistent between Windows tools and Godot.
+* text=auto
+*.gd text eol=lf
+*.godot text eol=lf
+*.tscn text eol=lf
+*.tres text eol=lf
+*.svg text eol=lf
+*.md text eol=lf
+*.py text eol=lf
+*.cmd text eol=crlf
+*.png binary
+*.ogg binary
+*.wav binary
+*.mp3 binary
+*.m4a binary
+*.ttf binary
+*.otf binary
+*.mp4 binary

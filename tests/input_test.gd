@@ -1,0 +1,206 @@
+extends SceneTree
+const Game = preload("res://scripts/game.gd")
+var game: Node2D
+var checks := 0
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("run_checks")
+
+func check(value: bool, label: String) -> void:
+	checks += 1
+	if not value:
+		failures += 1
+		printerr("FAIL: " + label)
+	else:
+		print("PASS: " + label)
+
+func click(point: Vector2) -> void:
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = point
+		event.pressed = pressed
+		root.push_input(event, true)
+
+func mouse(point: Vector2, pressed: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.position = point
+	event.pressed = pressed
+	root.push_input(event, true)
+
+func motion(point: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = point
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(event, true)
+
+func touch(point: Vector2, index: int, pressed: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.position = point
+	event.index = index
+	event.pressed = pressed
+	root.push_input(event, true)
+
+func drag(point: Vector2, index: int) -> void:
+	var event := InputEventScreenDrag.new()
+	event.position = point
+	event.index = index
+	root.push_input(event, true)
+
+func advance(seconds: float) -> void:
+	for i in int(seconds * 120): game.advance(1.0 / 120)
+
+func run_checks() -> void:
+	game = Game.new()
+	game.test_mode = true
+	game.progress.hub_tour_step = 5 # This suite exercises normal UI after onboarding.
+	root.add_child(game)
+	game.set_physics_process(false)
+	game.sound.build()
+	await process_frame
+	click(Vector2(598, 54))
+	check(game.mode == Game.Mode.SETTINGS and game.hud.sliders.volume.visible and not game.hud.sliders.has("sensitivity"), "Title settings opens sound controls with no sensitivity option")
+	var volume_rect: Rect2 = game.hud.sliders.volume.get_global_rect()
+	var volume_start := volume_rect.position + Vector2(volume_rect.size.x * 0.4, 24)
+	var volume_end := volume_rect.position + Vector2(volume_rect.size.x * 0.75, 24)
+	mouse(volume_start, true)
+	motion(volume_end)
+	mouse(volume_end, false)
+	check(game.progress.volume > 0.6 and game.progress.volume < 0.95, "Mouse can adjust master-volume slider")
+	volume_end = volume_rect.position + Vector2(volume_rect.size.x - 18, 24)
+	touch(volume_start, 3, true)
+	drag(volume_end, 3)
+	touch(volume_end, 3, false)
+	check(game.progress.volume >= 0.9 and not game.pointer_down, "Native touch adjusts volume without steering the car")
+	var music_rect: Rect2 = game.hud.sliders.music.get_global_rect()
+	var music_start := music_rect.position + Vector2(240, 24)
+	var music_end := music_rect.position + Vector2(40, 24)
+	var master_before: float = game.progress.volume
+	touch(music_start, 4, true)
+	drag(music_end, 4)
+	touch(music_end, 4, false)
+	check(game.progress.music_volume < 0.15 and game.progress.volume == master_before, "Touch music slider adjusts music independently of master sound")
+	var sfx_rect: Rect2 = game.hud.sliders.sfx.get_global_rect()
+	var sfx_start := sfx_rect.position + Vector2(450, 24)
+	var sfx_end := sfx_rect.position + Vector2(90, 24)
+	var music_before: float = game.progress.music_volume
+	master_before = game.progress.volume
+	mouse(sfx_start, true)
+	motion(sfx_end)
+	mouse(sfx_end, false)
+	check(game.progress.effects_volume < 0.25 and game.progress.music_volume == music_before and game.progress.volume == master_before, "Mouse Effects slider leaves music and master levels unchanged")
+	touch(sfx_end, 7, true)
+	drag(sfx_rect.position + Vector2(420, 24), 7)
+	touch(sfx_rect.position + Vector2(420, 24), 7, false)
+	check(game.progress.effects_volume > 0.7 and game.sound.effects_level == game.progress.effects_volume, "Native touch Effects slider updates the live audio mix")
+	var done_point: Vector2 = game.hud.buttons.settings_back.get_global_rect().get_center()
+	touch(done_point, 3, true)
+	touch(done_point, 3, false)
+	check(game.mode == Game.Mode.TITLE, "Settings Done button works with native touch")
+	click(Vector2(360, 1006))
+	check(game.mode == Game.Mode.PLAYING and game.tutorial == 0, "Actual title button starts practice")
+	mouse(Vector2(320, 850), true)
+	motion(Vector2(430, 850))
+	advance(0.4)
+	check(game.pointer_down and game.tutorial == 1 and game.pointer_origin == Vector2(320, 850), "Engine mouse drag steers with a fixed anchor and completes first lesson")
+	mouse(Vector2(430, 850), false)
+	check(not game.pointer_down, "Mouse release clears steering")
+	touch(Vector2(300, 850), 0, true)
+	drag(Vector2(300, 730), 0)
+	advance(0.25)
+	check(game.pointer_id == 0 and game.steer_direction.y < -0.9 and game.pointer_origin == Vector2(300, 850), "Native touch and drag choose direction without moving the stick anchor")
+	touch(Vector2(600, 600), 1, true)
+	drag(Vector2(650, 600), 1)
+	check(game.pointer_id == 0 and game.steer_direction.y < -0.9, "A second finger cannot steal steering")
+	touch(Vector2(600, 600), 1, false)
+	check(game.pointer_down, "Releasing second finger preserves original touch")
+	touch(Vector2(300, 730), 0, false)
+	click(Vector2(606, 1206))
+	check(game.tutorial == -1 and game.progress.learned, "Skip practice is a real responsive button")
+	game.pursuit.spawn_left = 999
+	mouse(Vector2(350, 950), true)
+	motion(Vector2(350, 840))
+	advance(1)
+	check(game.player.position.y < -250 and game.player.velocity.length() > 400, "Mouse driving accelerates through actual input routing")
+	mouse(Vector2(350, 840), false)
+	var heading: float = game.player.heading
+	advance(0.2)
+	check(is_equal_approx(game.player.heading, heading), "Mouse release continues straight")
+	click(Vector2(659, 66))
+	check(game.mode == Game.Mode.PAUSED and game.hud.buttons.sound.visible, "Pause opens settings without a driving input")
+	click(game.hud.buttons.sound.get_global_rect().get_center())
+	check(not game.progress.sound, "Sound control toggles through UI")
+	click(game.hud.buttons.effects.get_global_rect().get_center())
+	check(not game.progress.effects, "Reduced-effects control toggles through UI")
+	check(game.hud.sliders.size() == 3 and game.hud.sliders.volume.visible and game.hud.sliders.music.visible and game.hud.sliders.sfx.visible, "Pause exposes master/music/effects volume with no sensitivity control")
+	volume_rect = game.hud.sliders.volume.get_global_rect()
+	volume_start = volume_rect.position + Vector2(volume_rect.size.x * 0.6, 24)
+	volume_end = volume_rect.position + Vector2(volume_rect.size.x * 0.15, 24)
+	mouse(volume_start, true)
+	motion(volume_end)
+	mouse(volume_end, false)
+	check(game.progress.volume < 0.3 and not game.pointer_down, "Pause volume slider updates without driving input")
+	click(game.hud.buttons.resume.get_global_rect().get_center())
+	check(game.mode == Game.Mode.PLAYING and not game.hud.buttons.sound.visible, "Resume hides settings and restores driving")
+	check(game.sound.pool.size() == 10 and game.sound.engine.stream.data.size() > 0, "Native audio engine and effect channels are generated")
+	game.player.invulnerable = 0
+	game.player.health = 1
+	game._damage()
+	click(Vector2(360, 1006))
+	check(game.mode == Game.Mode.PLAYING and game.player.health == 2 and game.elapsed == 0, "One actual click restarts after a wreck")
+	game.finish_run()
+	click(Vector2(360, 1092))
+	check(game.mode == Game.Mode.GARAGE, "Results opens garage")
+	game.progress.credits = 4000
+	click(game.hud.buttons.car1.get_global_rect().get_center())
+	check(game.garage_index == 1, "Garage selector opens Vanta")
+	click(game.hud.buttons.equip.get_global_rect().get_center())
+	check(game.progress.selected == "coupe" and game.progress.credits == 1600 and game.progress.upgrades.hatch == [0, 0, 0], "Buy button equips any affordable car without requiring previous upgrades")
+	click(game.hud.buttons.upgrade0.get_global_rect().get_center())
+	check(game.progress.upgrades.coupe[0] == 1 and game.progress.credits == 910 and game.hud.buttons.upgrade0.disabled, "Engine card purchases once and becomes installed")
+	var drift_point: Vector2 = game.hud.buttons.upgrade1.get_global_rect().get_center()
+	touch(drift_point, 3, true)
+	touch(drift_point, 3, false)
+	check(game.progress.upgrades.coupe[1] == 1 and game.progress.credits == 330, "Native touch buys the single drift package")
+	click(game.hud.buttons.garage_mastery.get_global_rect().get_center())
+	check(game.garage_tab == 1 and game.hud.buttons.cosmetic0.visible and game.hud.buttons.cosmetic0.disabled and not game.hud.buttons.upgrade0.visible, "Mastery tab shows locked looks and hides package cards")
+	game.progress.record_mastery("coupe", {"score": 1300, "clean_exits": 4, "nitro_takedowns": 1})
+	game.hud.refresh()
+	click(game.hud.buttons.cosmetic0.get_global_rect().get_center())
+	check(game.progress.cosmetics.coupe == [1, 0, 0], "Earned paint equips through the actual UI")
+	var trim_point: Vector2 = game.hud.buttons.cosmetic2.get_global_rect().get_center()
+	touch(trim_point, 3, true)
+	touch(trim_point, 3, false)
+	check(game.progress.cosmetics.coupe == [1, 0, 1] and game.progress.credits == 330, "Native touch equips earned carbon trim without spending credits")
+	click(game.hud.buttons.cosmetic0.get_global_rect().get_center())
+	check(game.progress.cosmetics.coupe == [0, 0, 1], "Equipped paint can be returned to original independently")
+	click(game.hud.buttons.garage_packages.get_global_rect().get_center())
+	click(game.hud.buttons.car5.get_global_rect().get_center())
+	check(game.garage_index == 5 and game.hud.buttons.equip.disabled and game.hud.buttons.upgrade2.visible and game.hud.buttons.upgrade2.disabled, "Expensive car stays browsable with three package cards and insufficient-funds state")
+	click(game.hud.buttons.car1.get_global_rect().get_center())
+	click(Vector2(360, 1213))
+	check(game.mode == Game.Mode.PLAYING and game.player.speed > 545 and game.player.drift_boost_duration == 1.8, "Garage drive applies selected car and purchased upgrade")
+	game.action("help")
+	game.lesson.enter(game, Game.Tutorial.Step.SHIELD)
+	var try_point: Vector2 = game.hud.buttons.lesson_try.get_global_rect().get_center()
+	touch(try_point, 5, true)
+	touch(try_point, 5, false)
+	check(game.lesson.phase == 1 and not game.pickup.is_empty(), "Native touch Try button begins the actual power lesson")
+	advance(4)
+	click(game.hud.buttons.lesson_next.get_global_rect().get_center())
+	check(game.tutorial == Game.Tutorial.Step.NITRO and game.lesson.phase == 0, "Mouse Continue opens the next power explanation")
+	var skip_point: Vector2 = game.hud.buttons.skip.get_global_rect().get_center()
+	touch(skip_point, 6, true)
+	touch(skip_point, 6, false)
+	check(game.tutorial == -1 and game.mode == Game.Mode.PLAYING, "Native touch Skip works while reading a power explanation")
+	game.hud.queue_redraw()
+	game.queue_redraw()
+	await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("res://qa/08-input-playtest.png")
+	print("HEATSLIDE INPUT: %d checks, %d failures" % [checks, failures])
+	game.free()
+	await process_frame
+	quit(1 if failures else 0)

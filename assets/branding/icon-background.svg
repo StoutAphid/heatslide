@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1536" height="1536" viewBox="0 0 1536 1536">
+  <defs>
+    <radialGradient id="petrol" cx="62%" cy="27%" r="83%">
+      <stop stop-color="#255968"/>
+      <stop offset=".5" stop-color="#102f3e"/>
+      <stop offset="1" stop-color="#060e18"/>
+    </radialGradient>
+  </defs>
+  <rect width="1536" height="1536" fill="url(#petrol)"/>
+  <path d="M-130 1205C-50 475 710 365 1665 280" fill="none" stroke="#447581" stroke-opacity=".17" stroke-width="290"/>
+  <path d="M-130 1340C-65 715 635 505 1680 415" fill="none" stroke="#6a9aa0" stroke-opacity=".11" stroke-width="7"/>
+</svg>

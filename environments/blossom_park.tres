@@ -1,0 +1,18 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/environment_spec.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = "blossom_park"
+title = "Blossom Park"
+description = "Pink canopies / garden plazas"
+ground = Color(0.60, 0.678, 0.514, 1)
+paving = Color(0.73, 0.753, 0.635, 1)
+gravel = Color(0.80, 0.757, 0.659, 1)
+foliage = Color(0.36, 0.53, 0.38, 1)
+accent = Color(0.91, 0.639, 0.729, 1)
+families = PackedStringArray("cherry", "flower_island", "garden_fountain", "tea_pavilion", "bench_island", "lantern")
+landmarks = PackedStringArray("cherry_grove", "flower_garden", "fountain_court", "tea_garden", "rest_court", "lantern_garden")
+landmark_families = PackedStringArray("cherry,cherry,flower_island", "flower_island,bench_island,cherry", "garden_fountain,cherry,lantern", "tea_pavilion,cherry,lantern", "bench_island,flower_island,garden_fountain", "lantern,cherry,tea_pavilion")
+seed_salt = 38273
+minimum_gap = 230.0
+unlock_cost = 1600

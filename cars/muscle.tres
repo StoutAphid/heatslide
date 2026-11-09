@@ -1,0 +1,17 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/car_spec.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = "muscle"
+title = "AXIS / MUSCLE"
+subtitle = "Strong launch. Stable slides. Broad-shouldered style."
+cost = 10500
+style = 3
+accent = Color(1, 0.56, 0.25, 1)
+speed = 450.0
+turn_rate = 3.35
+steering_gain = 3.4
+grip = 4.4
+acceleration = 1050.0
+body_half_length = 44.0
+body_half_width = 27.0

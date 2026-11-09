@@ -1,0 +1,19 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/environment_spec.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = "neon_exchange"
+title = "Neon Exchange"
+description = "Evening plazas / violet and teal light"
+ground = Color(0.20, 0.286, 0.369, 1)
+paving = Color(0.286, 0.376, 0.451, 1)
+gravel = Color(0.345, 0.408, 0.451, 1)
+foliage = Color(0.22, 0.475, 0.431, 1)
+accent = Color(0.694, 0.584, 0.882, 1)
+families = PackedStringArray("planter", "kiosk", "fountain", "solar_bay", "service_car", "sculpture", "flower_island")
+landmarks = PackedStringArray("pocket_garden", "night_market", "fountain_plaza", "solar_stop", "service_court", "sculpture_square")
+landmark_families = PackedStringArray("planter,flower_island,planter", "kiosk,kiosk,planter", "fountain,planter,sculpture", "solar_bay,service_car,planter", "service_car,kiosk,solar_bay", "sculpture,flower_island,fountain")
+landmark_weights = PackedFloat32Array(1.1, 0.8, 1.0, 0.8, 0.8, 1.1)
+seed_salt = 62351
+minimum_gap = 230.0
+unlock_cost = 1800

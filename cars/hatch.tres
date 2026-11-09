@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/car_spec.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = "hatch"
+title = "VOLT / HATCH"
+subtitle = "Balanced steering. Easy to settle after a slide."
+style = 0
+speed = 430.0
+turn_rate = 3.6
+grip = 3.8
+acceleration = 800.0
