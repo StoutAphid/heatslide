@@ -982,7 +982,15 @@ func _emit_driving_effects(delta: float) -> void:
 				if trail_connected and a.distance_to(b) < 45:
 					trails.append({"a": a, "b": b, "life": 5.0})
 			if progress.effects and player.velocity.length() > 150:
-				particles.append({"pos": rear + Vector2(rng.randf_range(-14, 14), rng.randf_range(-10, 10)), "vel": -player.velocity * 0.1, "life": 0.55, "max": 0.55, "radius": rng.randf_range(5, 10), "color": Color("b0b3ac"), "smoke": true})
+				var drift := smoothstep(0.12, 0.5, player.slip)
+				var life := lerpf(0.55, 0.60, drift)
+				particles.append({
+					"pos": rear + Vector2(rng.randf_range(-14, 14), rng.randf_range(-10, 10)),
+					"vel": -player.velocity * 0.1, "life": life, "max": life,
+					"radius": rng.randf_range(5, 10) * lerpf(1.0, 1.2, drift),
+					"color": Color("b0b3ac").lerp(Color("d3d5ce"), drift),
+					"opacity": lerpf(0.22, 0.30, drift), "smoke": true,
+				})
 		previous_rear = rear
 		previous_right = right
 		trail_connected = marking
@@ -1187,7 +1195,7 @@ func _draw_world() -> void:
 		var alpha: float = clampf(particle.life / particle.max, 0, 1)
 		var pos: Vector2 = particle.pos + offset
 		if particle.smoke:
-			draw_circle(pos, particle.radius * (1.7 - alpha * 0.7), Color(particle.color, alpha * 0.22))
+			draw_circle(pos, particle.radius * (1.7 - alpha * 0.7), Color(particle.color, alpha * particle.opacity), true, -1.0, true)
 		else:
 			draw_line(pos, pos - particle.vel.normalized() * particle.radius * 2, Color(particle.color, alpha), particle.radius, true)
 	for popup in popups:
