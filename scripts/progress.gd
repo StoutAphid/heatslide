@@ -39,6 +39,7 @@ var environment_prompt_seen := false
 var power_tips: Array = []
 var learned := false
 var control_mode := Controls.FLOATING
+var left_right_hint_seen := false
 var hub_tour_step := -1 # -1: first run pending, 0..4: guide, 5: done/skipped.
 var sound := true
 var effects := true
@@ -129,6 +130,7 @@ func load_save() -> void:
 	power_tips = cfg.get_value("settings", "power_tips", [])
 	learned = bool(cfg.get_value("settings", "learned", false))
 	control_mode = Controls.clean(str(cfg.get_value("settings", "control_mode", Controls.FLOATING)))
+	left_right_hint_seen = bool(cfg.get_value("settings", "left_right_hint_seen", false))
 	hub_tour_step = clampi(int(cfg.get_value("settings", "hub_tour_step", 5 if runs > 0 else -1)), -1, 5)
 	sound = bool(cfg.get_value("settings", "sound", true))
 	effects = bool(cfg.get_value("settings", "effects", true))
@@ -175,6 +177,7 @@ func save() -> Error:
 	cfg.set_value("settings", "upgrade_prompt_seen", upgrade_prompt_seen)
 	cfg.set_value("settings", "environment_prompt_seen", environment_prompt_seen)
 	cfg.set_value("settings", "control_mode", Controls.clean(control_mode))
+	cfg.set_value("settings", "left_right_hint_seen", left_right_hint_seen)
 	cfg.set_value("settings", "hub_tour_step", hub_tour_step)
 	cfg.set_value("settings", "sound", sound)
 	cfg.set_value("settings", "effects", effects)

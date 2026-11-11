@@ -19,6 +19,7 @@ const Playtest = preload("res://scripts/playtest_log.gd")
 const CARS := [preload("res://cars/hatch.tres"), preload("res://cars/coupe.tres"), preload("res://cars/rally.tres"), preload("res://cars/muscle.tres"), preload("res://cars/gt.tres"), preload("res://cars/prototype.tres")]
 const SIZE := Vector2(720, 1280)
 const STEERING_RESPONSE := 1.10
+const LEFT_RIGHT_HINT_DURATION := 3.0
 const STICK_RADIUS := 88.0
 const STICK_DEADZONE := 14.0
 const PICKUP_LIFETIME := 6.0
@@ -101,6 +102,7 @@ var trail_left := 0.0
 var shake := 0.0
 var hint := ""
 var hint_left := 0.0
+var left_right_hint_left := 0.0
 var guest_intro_runs := 0
 var tester_segment := false
 var guest_power_tips: Array = []
@@ -231,6 +233,7 @@ func start_run(practice := false, short_intro := false) -> void:
 	ripples.clear()
 	shake = 0.0
 	hint_left = 0.0
+	left_right_hint_left = 0.0
 	_reset_input()
 	player = Vehicle.new()
 	var spec: Resource = CARS[car_index()]
@@ -257,12 +260,17 @@ func start_run(practice := false, short_intro := false) -> void:
 	if not practice:
 		playtest.begin_run({"environment": world.environment_id, "car": spec.id, "packages": progress.upgrades[spec.id].duplicate(), "controls": progress.control_mode, "effects": progress.effects, "wallet_start": progress.credits, "seed": world.seed_value})
 	else: playtest.event("tutorial_started", {"controls": progress.control_mode})
+	if progress.control_mode == Controls.BUTTONS and not progress.left_right_hint_seen:
+		left_right_hint_left = LEFT_RIGHT_HINT_DURATION
+		progress.left_right_hint_seen = true
+		_save()
 	hud.refresh()
 
 func play() -> void:
 	start_run(not progress.learned, not progress.learned)
 
 func _update_game(delta: float) -> void:
+	left_right_hint_left = maxf(0.0, left_right_hint_left - delta)
 	if tutorial < 0:
 		elapsed += delta
 	# Let learners inspect a successful scoring action before Continue.
@@ -713,6 +721,7 @@ func action(id: String) -> void:
 			_save()
 		"control0", "control1", "control2":
 			progress.control_mode = Controls.MODES[int(id.right(1))]
+			if progress.control_mode != Controls.BUTTONS: left_right_hint_left = 0.0
 			playtest.event("controls_changed", {"controls": progress.control_mode})
 			_reset_input()
 			_save()

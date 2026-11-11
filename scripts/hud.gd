@@ -452,7 +452,7 @@ func _live() -> void:
 		_wallet(Rect2(coin_x, 68, coin_width, 48), int(coin_text), "", "", game.coin_pulse)
 	_rule(126, 0, 720)
 	_power_statuses()
-	_driving_controls()
+	_driving_controls(135.0)
 	if game.tutorial >= 0:
 		_practice_focus()
 		draw_set_transform(Vector2(0, live_extra_y))
@@ -463,8 +463,10 @@ func _live() -> void:
 		Art.rounded(self, Rect2(60, hint_y, 600, 52), Color(0.05, 0.07, 0.08, 0.9), 6)
 		_center(game.hint, hint_y + 33, 18, Art.CYAN if "SHIELD" in game.hint or "NITRO" in game.hint else WHITE, true)
 
-func _driving_controls() -> void:
-	if game.progress.control_mode == Controls.BUTTONS: return
+func _driving_controls(playfield_top: float) -> void:
+	if game.progress.control_mode == Controls.BUTTONS:
+		if game.left_right_hint_left > 0.0: _left_right_hint(playfield_top)
+		return
 	if game.pointer_down or game.progress.control_mode == Controls.FIXED:
 		var inverse := get_global_transform().affine_inverse()
 		var fixed: bool = game.progress.control_mode == Controls.FIXED
@@ -475,6 +477,32 @@ func _driving_controls() -> void:
 		var point: Vector2 = origin + (inverse * game.pointer_position - origin).limit_length(55) if game.pointer_down else origin
 		draw_line(origin, point, Color(GOLD, 0.32), 2, true)
 		draw_circle(point, 22 if fixed else 7, Color(GOLD, 0.85 if fixed else 0.7))
+
+func _left_right_hint(playfield_top: float) -> void:
+	var fade := smoothstep(0.0, 0.65, float(game.left_right_hint_left))
+	var inverse := get_global_transform().affine_inverse()
+	var left: float = (inverse * Vector2.ZERO).x
+	var middle: float = (inverse * Vector2(game.view_size.x * 0.5, 0)).x
+	var right: float = (inverse * Vector2(game.view_size.x, 0)).x
+	var bottom: float = (inverse * game.view_size).y
+	var height := bottom - playfield_top
+	draw_rect(Rect2(left, playfield_top, middle - left, height), Color(Art.CYAN, 0.14 * fade))
+	draw_rect(Rect2(middle, playfield_top, right - middle, height), Color(GOLD, 0.14 * fade))
+	draw_dashed_line(Vector2(middle, playfield_top), Vector2(middle, bottom), Color(WHITE, 0.40 * fade), 2, 12, true, true)
+	var label_y := lerpf(playfield_top, size.y, 0.70)
+	var left_center := lerpf(maxf(0.0, left), middle, 0.5)
+	var right_limit := minf(size.x, right)
+	if game.tutorial >= 0 and game.screen_layout.landscape:
+		# Keep the right label clear of the practice card.
+		right_limit = maxf(middle + 150.0, right_limit - 504.0)
+	var right_center := lerpf(middle, right_limit, 0.5)
+	for side in 2:
+		var center := left_center if side == 0 else right_center
+		var tint := Art.CYAN if side == 0 else GOLD
+		var label := "HOLD LEFT" if side == 0 else "HOLD RIGHT"
+		var point := Vector2(center - 90, label_y)
+		draw_string_outline(bold, point, label, HORIZONTAL_ALIGNMENT_CENTER, 180, 30, 5, Color(INK, 0.9 * fade))
+		_text(label, point, 30, Color(tint, fade), true, 180, HORIZONTAL_ALIGNMENT_CENTER)
 
 func _power_statuses() -> void:
 	var statuses: Array = game.powers.active_statuses(game.player)

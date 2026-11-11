@@ -43,12 +43,41 @@ func run_checks() -> void:
 	game.test_mode = true
 	root.add_child(game)
 	game.set_physics_process(false)
+	game.start_run()
+	check(game.left_right_hint_left == 0.0 and not game.progress.left_right_hint_seen, "Touch Stick does not use up the LEFT / RIGHT cue")
+	game.progress.control_mode = Game.Controls.BUTTONS
+	root.size = Vector2i(360, 808)
+	await process_frame
+	await process_frame
+	game.play()
+	check(game.tutorial >= 0 and game.left_right_hint_left == Game.LEFT_RIGHT_HINT_DURATION, "The first LEFT / RIGHT run shows the cue during first-play practice")
+	await game._snapshot("0271-left-right-portrait")
+	game.toggle_pause()
+	game.advance(0.5)
+	check(game.left_right_hint_left == Game.LEFT_RIGHT_HINT_DURATION, "Pausing holds the cue timer")
+	game.toggle_pause()
+	game.safe_area_override = Rect2(64, 12, 1504, 688)
+	root.size = Vector2i(808, 360)
+	await process_frame
+	await process_frame
+	check(game.left_right_hint_left == Game.LEFT_RIGHT_HINT_DURATION and game.screen_layout.landscape, "Rotation retains the cue without restarting the run")
+	await game._snapshot("0271-left-right-landscape")
+	touch(game.view_size * Vector2(0.68, 0.55), true)
+	check(game.turn_holds.get(1) == 1, "The cue leaves screen-half input interactive")
+	touch(game.view_size * Vector2(0.68, 0.55), false)
+	for i in 181: game.advance(1.0 / 60.0)
+	check(game.left_right_hint_left == 0.0, "The cue expires after three seconds of play")
+	game.action("skip")
+	check(game.left_right_hint_left == 0.0, "The cue does not repeat when practice ends")
+	game.safe_area_override = Rect2()
+	game.progress = Game.Progress.new()
 	game.progress.control_mode = Game.Controls.BUTTONS
 	for shape in [Vector2i(360, 808), Vector2i(808, 360)]:
 		root.size = shape
 		await process_frame
 		await process_frame
 		game.start_run(false)
+		check((game.left_right_hint_left > 0.0) == (shape.x < shape.y), "A first real run shows the cue once, and retries skip it")
 		for fraction in [Vector2(0.05, 0.12), Vector2(0.25, 0.50), Vector2(0.75, 0.35), Vector2(0.95, 0.85)]:
 			var point: Vector2 = game.view_size * fraction
 			var heading: float = game.player.heading

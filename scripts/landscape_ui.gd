@@ -231,7 +231,7 @@ func live(h: Control) -> void:
 		Art.rounded(h, Rect2(point, Vector2(204, 34)), Color("203940"), 8)
 		h._text(status.label + " %.1fs" % status.left, point + Vector2(8, 20), 18, tint, true)
 		Art.rounded(h, Rect2(point + Vector2(8, 27), Vector2(maxf(2, 188 * status.left / status.total), 3)), tint, 2)
-	h._driving_controls()
+	h._driving_controls(94.0)
 	if g.tutorial >= 0: practice(h)
 	elif g.hint_left > 0: h._text(g.hint, Vector2(32, 130), 22, Art.GOLD, true)
 
@@ -239,15 +239,19 @@ func practice(h: Control) -> void:
 	var g: Node2D = h.game
 	var step: int = g.tutorial
 	var x: float = h.size.x - 504
+	var title: String = Tutorial.TITLES[step]
+	if step == Tutorial.Step.STEER and g.progress.control_mode == Controls.BUTTONS:
+		title = "HOLD TO TURN"
 	panel(h, Rect2(x, 160, 476, h.size.y - 180))
-	lines(h, Tutorial.TITLES[step], Vector2(32, 184), x - 64, 30, Art.GOLD)
+	lines(h, title, Vector2(32, 184), x - 64, 30, Art.GOLD)
 	h._text("SAFE PRACTICE", Vector2(x + 20, 202), 20, Art.CYAN, true)
-	lines(h, Tutorial.TITLES[step], Vector2(x + 20, 252), 436, 33)
+	lines(h, title, Vector2(x + 20, 252), 436, 33)
 	var first: String = Tutorial.FIRST[step]
 	var second: String = Tutorial.SECOND[step]
 	if step == Tutorial.Step.DONE: second = "Two hits end a run. A shield can save one."
 	if step == Tutorial.Step.STEER:
 		first = Controls.DESCRIPTIONS[Controls.MODES.find(g.progress.control_mode)]
+		if g.progress.control_mode == Controls.BUTTONS: second = "Acceleration is automatic."
 	if step == Tutorial.Step.LIVES:
 		first = "%d / 2 LIVES" % g.player.health
 		second = "First hit: one life gone. Second hit: wrecked."
@@ -260,13 +264,13 @@ func practice(h: Control) -> void:
 	if step == Tutorial.Step.DONE: lines(h, "CLOSE CALL 45 / TAKEDOWN 125 / CHAIN x2-x5", Vector2(x + 20, 590), 436, 23, Art.CYAN)
 	var inverse := h.get_global_transform().affine_inverse()
 	var car_pos: Vector2 = inverse * g.to_screen(g.player.position)
-	if step == Tutorial.Step.STEER and not g.pointer_down:
+	if step == Tutorial.Step.STEER and not g.pointer_down and g.progress.control_mode != Controls.BUTTONS:
 		var start := Vector2((h.size.x - 520) * 0.5 - 130, h.size.y - 265)
 		var end := start + Vector2(100, -65) * smoothstep(0.1, 0.75, fmod(g.clock_time, 2.0) / 2.0)
 		h.draw_circle(start, 30, Color(Art.GOLD, 0.16))
 		h.draw_line(start, end, Art.GOLD, 4, true)
 		h.draw_circle(end, 12, Art.GOLD)
-		h._text("HOLD + DRAG" if g.progress.control_mode != Controls.BUTTONS else "HOLD AN ARROW", start + Vector2(-40, 55), 24, Art.WHITE, true)
+		h._text("HOLD + DRAG", start + Vector2(-40, 55), 24, Art.WHITE, true)
 	elif step in [Tutorial.Step.DRIFT, Tutorial.Step.EXIT]:
 		h.draw_arc(car_pos, 74, -2.4, 1.4, 40, Art.GOLD, 4, true)
 		h._practice_arrow(car_pos + Vector2(70, 30), Vector2(-1, 1), Art.GOLD)

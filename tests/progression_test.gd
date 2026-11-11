@@ -165,6 +165,8 @@ func _test_saves() -> void:
 	var loaded := Progress.new()
 	loaded.save_path = SAVE
 	loaded.load_save()
+	check(not loaded.left_right_hint_seen, "Older saves are eligible for the LEFT / RIGHT cue")
+	loaded.left_right_hint_seen = true
 	check(loaded.upgrades.hatch == [1, 1, 1] and loaded.upgrades.rally == [1, 0, 0], "Legacy levels convert to the matching full packages")
 	check(loaded.migration_refund == 42410 and loaded.credits == 10000042410, "Maxed legacy starter refunds precisely 42,410 excess credits and preserves the test wallet")
 	check(loaded.best == 42000 and loaded.runs == 18 and loaded.total_takedowns == 90 and loaded.selected == "rally" and loaded.owned == ["hatch", "rally"], "Migration preserves valid cars, selection and lifetime stats")
@@ -176,6 +178,7 @@ func _test_saves() -> void:
 	var restored := Progress.new()
 	restored.save_path = SAVE
 	restored.load_save()
+	check(restored.left_right_hint_seen, "The LEFT / RIGHT cue stays dismissed after restart")
 	check(restored.credits == 10000042410 and restored.migration_refund == 0, "Restart does not refund legacy spending twice")
 	check(restored.upgrades.rally == [1, 0, 0] and restored.mastery_earned.rally == [true, true, true] and restored.mastery_records.rally[2].coins == 25 and restored.cosmetics.rally == [1, 0, 1], "Packages, best single-run challenges and equipped cosmetics survive restart")
 	check(restored.learned and not restored.sound and is_equal_approx(restored.volume, 0.4), "Tutorial and sound preferences survive migration and restart")
