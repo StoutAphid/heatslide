@@ -65,7 +65,8 @@ func dismiss(accept := false) -> void:
 		else:
 			g.mode = g.Mode.GARAGE
 			g.garage_index = car
-			g.garage_tab = 0
+			g.garage_tab = g.GaragePage.PACKAGES
+			g.garage_package = track
 			g.show_hint("%s / %d CR" % [g.progress.TRACK_NAMES[track], g.progress.upgrade_cost(g.CARS[car].id, track)], 8)
 	g.hud.refresh()
 

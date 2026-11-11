@@ -85,19 +85,38 @@ func _input(event: InputEvent) -> void:
 func _draw() -> void:
 	if hud == null: return
 	var g: Node2D = hud.game
+	var overview: bool = g.garage_tab == g.GaragePage.OVERVIEW
 	for i in g.CARS.size():
 		var rect := Rect2(i * STRIDE - offset, 0, CARD_WIDTH, size.y - 14)
 		if rect.end.x < 0 or rect.position.x > size.x: continue
 		var spec: Resource = g.CARS[i]
 		var chosen: bool = i == g.garage_index
 		var owned: bool = spec.id in g.progress.owned
-		Art.rounded(self, rect, UI.SELECTED if chosen else UI.PANEL, 14, spec.accent if chosen else UI.BORDER)
-		Art.car(self, rect.position + Vector2(88, 35), -0.65, i, Color.WHITE if owned else Color("b6c5cb"), 0.65, 0, 0, false, false, false, g.progress.cosmetics[spec.id])
-		draw_string(hud.bold, rect.position + Vector2(14, 87), g.progress.CAR_NAMES[i], HORIZONTAL_ALIGNMENT_LEFT, 148, 21, spec.accent if chosen else Art.WHITE)
-		var caption: String = "EQUIPPED" if spec.id == g.progress.selected else ("OWNED" if owned else "%s CR" % hud.format_score(spec.cost))
-		draw_string(hud.font, rect.position + Vector2(14, 107), caption, HORIZONTAL_ALIGNMENT_LEFT, 148, 15, UI.MUTED)
+		if overview:
+			_overview_card(g, rect, i, chosen, owned)
+		else:
+			Art.rounded(self, rect, UI.SELECTED if chosen else UI.PANEL, 14, spec.accent if chosen else UI.BORDER)
+			Art.car(self, rect.position + Vector2(88, 35), -0.65, i, Color.WHITE if owned else Color("b6c5cb"), 0.65, 0, 0, false, false, false, g.progress.cosmetics[spec.id])
+			draw_string(hud.bold, rect.position + Vector2(14, 87), g.progress.CAR_NAMES[i], HORIZONTAL_ALIGNMENT_LEFT, 148, 21, spec.accent if chosen else Art.WHITE)
+			var caption: String = "EQUIPPED" if spec.id == g.progress.selected else ("OWNED" if owned else "%s CR" % hud.format_score(spec.cost))
+			draw_string(hud.font, rect.position + Vector2(14, 107), caption, HORIZONTAL_ALIGNMENT_LEFT, 148, 15, UI.MUTED)
 	var track := size.x
 	draw_line(Vector2(0, size.y - 3), Vector2(track, size.y - 3), UI.BORDER, 3, true)
 	var thumb := track * size.x / (maximum() + size.x)
 	var x := (track - thumb) * offset / maxf(1, maximum())
-	draw_line(Vector2(x, size.y - 3), Vector2(x + thumb, size.y - 3), Art.GOLD, 3, true)
+	draw_line(Vector2(x, size.y - 3), Vector2(x + thumb, size.y - 3), Art.CYAN if overview else Art.GOLD, 3, true)
+
+func _overview_card(g: Node2D, rect: Rect2, index: int, chosen: bool, owned: bool) -> void:
+	var spec: Resource = g.CARS[index]
+	var car_height := maxf(48.0, rect.size.y - 56)
+	Art.rounded(self, rect, UI.SELECTED if chosen else UI.PANEL, 14, Art.CYAN if chosen else UI.BORDER)
+	Art.car(self, rect.position + Vector2(rect.size.x * 0.5, car_height * 0.5), -PI * 0.4, index, Color.WHITE, car_height / 91, 0, 0, false, false, false, g.progress.cosmetics[spec.id])
+	draw_string(hud.bold, rect.position + Vector2(14, rect.size.y - 33), g.progress.CAR_NAMES[index], HORIZONTAL_ALIGNMENT_LEFT, 148, 23, Art.WHITE)
+	var equipped: bool = spec.id == g.progress.selected
+	var caption: String = "EQUIPPED" if equipped else ("OWNED" if owned else "%s CR" % hud.format_score(spec.cost))
+	var tint := Art.CYAN if equipped else (UI.MUTED if owned else Art.GOLD)
+	if not owned:
+		var lock := rect.position + Vector2(21, rect.size.y - 17)
+		draw_arc(lock - Vector2(0, 2), 4, PI, TAU, 8, tint, 1.5, true)
+		Art.rounded(self, Rect2(lock - Vector2(6, 2), Vector2(12, 8)), UI.PANEL, 2, tint)
+	draw_string(hud.bold, rect.position + Vector2(14 if owned else 33, rect.size.y - 12), caption, HORIZONTAL_ALIGNMENT_LEFT, 128, 16, tint)

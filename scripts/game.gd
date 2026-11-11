@@ -25,6 +25,7 @@ const STICK_DEADZONE := 14.0
 const PICKUP_LIFETIME := 6.0
 const PICKUP_FADE_TIME := 1.0
 enum Mode { TITLE, PLAYING, PAUSED, OVER, GARAGE, SETTINGS, JOBS, ENVIRONMENTS }
+enum GaragePage { PACKAGES, MASTERY, OVERVIEW }
 var mode := Mode.TITLE
 var test_mode := false
 var capture_mode := false
@@ -60,7 +61,8 @@ var revived := false
 var doubled := false
 var death_reason := "WRECKED."
 var garage_index := 0
-var garage_tab := 0
+var garage_tab: int = GaragePage.OVERVIEW
+var garage_package := 0
 var run_car_id := "hatch"
 var run_environment_id := "pine_ridge"
 var environment_index := 0
@@ -645,9 +647,14 @@ func action(id: String) -> void:
 			playtest.event("garage_opened")
 			mode = Mode.GARAGE
 			garage_index = car_index()
-			garage_tab = 0
+			garage_tab = GaragePage.OVERVIEW
+			garage_package = 0
+			hint_left = 0.0
 			_reset_input()
 		"home": mode = Mode.TITLE
+		"garage_back":
+			garage_tab = GaragePage.OVERVIEW
+			hint_left = 0.0
 		"settings": mode = Mode.SETTINGS
 		"new_tester":
 			if mode == Mode.SETTINGS and Playtest.testing_build():
@@ -731,8 +738,18 @@ func action(id: String) -> void:
 		"car0", "car1", "car2", "car3", "car4", "car5":
 			garage_index = int(id.right(1))
 			hint_left = 0
-		"garage_packages": garage_tab = 0
-		"garage_mastery": garage_tab = 1
+		"garage_prev_car", "garage_next_car":
+			garage_index = posmod(garage_index + (-1 if id == "garage_prev_car" else 1), CARS.size())
+			hint_left = 0.0
+		"garage_packages":
+			garage_tab = GaragePage.PACKAGES
+			hint_left = 0.0
+		"garage_mastery":
+			garage_tab = GaragePage.MASTERY
+			hint_left = 0.0
+		"package_preview0", "package_preview1", "package_preview2":
+			garage_package = int(id.right(1))
+			hint_left = 0.0
 		"cosmetic0", "cosmetic1", "cosmetic2":
 			if progress.toggle_cosmetic(CARS[garage_index].id, int(id.right(1))): _save()
 		"equip":
@@ -751,7 +768,9 @@ func action(id: String) -> void:
 				show_hint("NEED " + str(maxi(0, spec.cost - progress.credits)) + " MORE CREDITS", 2.0)
 		"upgrade0", "upgrade1", "upgrade2":
 			var before := progress.credits
-			if progress.upgrade(CARS[garage_index].id, int(id.right(1))):
+			var track := int(id.right(1))
+			if progress.upgrade(CARS[garage_index].id, track):
+				garage_package = track
 				playtest.transaction("package_purchase", before, progress.credits, {"item": CARS[garage_index].id + "/" + id})
 				_save()
 				sound.play("reward", -5)
@@ -897,7 +916,7 @@ func go_back() -> void:
 		Mode.PLAYING: toggle_pause()
 		Mode.PAUSED: toggle_pause()
 		Mode.SETTINGS: action("settings_back")
-		Mode.GARAGE: action("home")
+		Mode.GARAGE: action("home" if garage_tab == GaragePage.OVERVIEW else "garage_back")
 		Mode.JOBS: action("jobs_back")
 		Mode.ENVIRONMENTS: action("environment_back")
 		Mode.OVER: action("home")
@@ -1073,7 +1092,7 @@ func _draw_showroom() -> void:
 	_showroom_section(0)
 	if mode == Mode.TITLE:
 		_draw_home_showcase()
-	elif mode == Mode.GARAGE:
+	elif mode == Mode.GARAGE and garage_tab == GaragePage.MASTERY:
 		_draw_garage_showcase()
 
 func _draw_garage_showcase() -> void:
@@ -1322,6 +1341,7 @@ func _capture_previews() -> void:
 	progress.credits = 640
 	garage_index = 1
 	mode = Mode.GARAGE
+	garage_tab = GaragePage.OVERVIEW
 	hud.refresh()
 	await _snapshot("07-garage")
 	for i in CARS.size():
@@ -1339,7 +1359,10 @@ func _capture_previews() -> void:
 	garage_index = 5
 	hud.refresh()
 	await _snapshot("23-garage-installed")
-	garage_tab = 1
+	garage_tab = GaragePage.PACKAGES
+	hud.refresh()
+	await _snapshot("29-garage-packages")
+	garage_tab = GaragePage.MASTERY
 	hud.refresh()
 	await _snapshot("26-mastery-challenges")
 	progress.record_mastery("prototype", {"score": 3600, "takedowns": 7, "clean_exits": 6, "near_misses": 6, "coins": 40, "nitro_takedowns": 2})

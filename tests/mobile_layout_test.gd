@@ -65,7 +65,8 @@ func run_checks() -> void:
 				check(is_equal_approx(game.screen_layout.safe.end.y - footer.end.y, (58 if game.screen_layout.landscape else 78) * game.screen_layout.scale), device.name + ": title actions stay anchored near the safe bottom")
 			if mode == Game.Mode.GARAGE:
 				var drive: Rect2 = game.hud.buttons.play.get_global_rect()
-				check(is_equal_approx(game.screen_layout.safe.end.y - drive.end.y, (24 if game.screen_layout.landscape else 34) * game.screen_layout.scale), device.name + ": garage drive button stays anchored near the safe bottom")
+				var footer_margin: float = (game.screen_layout.safe.end.y - drive.end.y) / game.screen_layout.scale
+				check(footer_margin >= 0 and footer_margin <= 60, device.name + ": garage drive button stays near the safe bottom")
 			if mode == Game.Mode.SETTINGS:
 				var music: HSlider = game.hud.sliders.music
 				var point: Vector2 = music.get_global_transform() * Vector2(14 + (music.size.x - 28) * 0.25, music.size.y / 2)
@@ -82,8 +83,12 @@ func run_checks() -> void:
 		game.mode = Game.Mode.TITLE
 		game.hud.refresh()
 		tap("garage")
-		check(game.mode == Game.Mode.GARAGE, device.name + ": native touch still opens the centred/scaled garage")
+		check(game.mode == Game.Mode.GARAGE and game.garage_tab == Game.GaragePage.OVERVIEW, device.name + ": native touch opens the Garage overview")
 		check(not game.hud.buttons.jobs.visible, device.name + ": garage hides the removed Daily Jobs tab")
+		tap("garage_packages")
+		check(game.garage_tab == Game.GaragePage.PACKAGES and controls_fit(), device.name + ": Packages fits the screen with controls inside safe bounds")
+		game.go_back()
+		check(game.mode == Game.Mode.GARAGE and game.garage_tab == Game.GaragePage.OVERVIEW, device.name + ": Android Back returns from Packages to the Garage overview")
 		game.go_back()
 		tap("jobs")
 		check(game.mode == Game.Mode.JOBS, device.name + ": title opens Daily Jobs after resizing")

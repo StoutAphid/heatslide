@@ -39,24 +39,20 @@ func refresh(h: Control) -> void:
 				slider.set_value_no_signal([g.progress.volume, g.progress.music_volume, g.progress.effects_volume][i] * 100)
 				slider.visible = true
 		g.Mode.GARAGE:
-			h._button("home", Rect2(28, 24, 140, 64), "< BACK")
+			h._button("garage_back", Rect2(28, 24, 140, 64), "< BACK")
 			h.carousel.configure(Rect2(28, 412, 664, 132))
 			var spec: Resource = g.CARS[g.garage_index]
 			var owned: bool = spec.id in g.progress.owned
 			var equipped: bool = spec.id == g.progress.selected
 			h._button("equip", Rect2(28, bottom - 194, 664, 76), ("EQUIPPED" if equipped else "EQUIP CAR") if owned else "BUY / " + h.format_score(spec.cost) + " CR", not equipped, equipped or (not owned and g.progress.credits < spec.cost))
 			h._button("play", Rect2(28, bottom - 100, 664, 76), "DRIVE / " + g.progress.CAR_NAMES[g.car_index()], true)
-			h._button("garage_packages", Rect2(right, 110, 326, 64), "PACKAGES", false, false, g.garage_tab == 0)
-			h._button("garage_mastery", Rect2(right + 338, 110, 326, 64), "MASTERY & LOOKS", false, false, g.garage_tab == 1)
+			h._button("garage_packages", Rect2(right, 110, 326, 64), "PACKAGES")
+			h._button("garage_mastery", Rect2(right + 338, 110, 326, 64), "MASTERY & LOOKS", false, false, true)
 			h.buttons.garage_mastery.add_theme_font_size_override("font_size", 20)
 			for i in 3:
 				var rect := Rect2(right, 198 + i * 170, 664, 150)
-				if g.garage_tab == 0:
-					h._button("upgrade" + str(i), rect, "", false, not owned or g.progress.upgrades[spec.id][i] > 0 or g.progress.credits < g.progress.upgrade_cost(spec.id, i))
-					h._clear_button_surface("upgrade" + str(i))
-				else:
-					h._button("cosmetic" + str(i), rect, "", false, not g.progress.mastery_unlocked(spec.id, i))
-					h._clear_button_surface("cosmetic" + str(i))
+				h._button("cosmetic" + str(i), rect, "", false, not g.progress.mastery_unlocked(spec.id, i))
+				h._clear_button_surface("cosmetic" + str(i))
 		g.Mode.JOBS:
 			h._button("jobs_back", Rect2(28, 24, 140, 64), "< BACK")
 			for i in 3:
@@ -174,19 +170,12 @@ func garage(h: Control, right: float) -> void:
 	for i in 3:
 		var rect := Rect2(right, 198 + i * 170, 664, 150)
 		panel(h, rect)
-		if g.garage_tab == 0:
-			h._text(g.progress.TRACK_NAMES[i], rect.position + Vector2(18, 34), 26, Art.WHITE, true)
-			lines(h, GarageStats.package_detail(spec, i), rect.position + Vector2(18, 72), 624, 24)
-			var installed: bool = g.progress.upgrades[spec.id][i] > 0
-			var caption: String = "BUY CAR FIRST" if spec.id not in g.progress.owned else ("INSTALLED" if installed else h.format_score(g.progress.upgrade_cost(spec.id, i)) + " CR / TAP TO BUY")
-			h._text(caption, rect.position + Vector2(18, 128), 23, spec.accent, true)
-		else:
-			var definition: Dictionary = g.progress.Mastery.definition(spec.id, i)
-			h._text(definition.title, rect.position + Vector2(18, 32), 24, Art.WHITE, true)
-			lines(h, g.progress.Mastery.goal_text(spec.id, i, g.progress.mastery_records[spec.id][i], not g.progress.mastery_unlocked(spec.id, i)), rect.position + Vector2(18, 66), 624, 21)
-			var earned: bool = g.progress.mastery_unlocked(spec.id, i)
-			h._text(g.progress.reward_name(spec.id, i), rect.position + Vector2(18, 131), 21, spec.accent, true)
-			h._text(("ORIGINAL" if g.progress.cosmetics[spec.id][i] > 0 else "EQUIP") if earned else "IN PROGRESS", rect.position + Vector2(440, 131), 20, Art.CYAN, true)
+		var definition: Dictionary = g.progress.Mastery.definition(spec.id, i)
+		h._text(definition.title, rect.position + Vector2(18, 32), 24, Art.WHITE, true)
+		lines(h, g.progress.Mastery.goal_text(spec.id, i, g.progress.mastery_records[spec.id][i], not g.progress.mastery_unlocked(spec.id, i)), rect.position + Vector2(18, 66), 624, 21)
+		var earned: bool = g.progress.mastery_unlocked(spec.id, i)
+		h._text(g.progress.reward_name(spec.id, i), rect.position + Vector2(18, 131), 21, spec.accent, true)
+		h._text(("ORIGINAL" if g.progress.cosmetics[spec.id][i] > 0 else "EQUIP") if earned else "IN PROGRESS", rect.position + Vector2(440, 131), 20, Art.CYAN, true)
 	if g.hint_left > 0: lines(h, g.hint, Vector2(right, h.size.y - 32), 660, 22, Art.GOLD)
 
 func jobs(h: Control) -> void:

@@ -1,5 +1,6 @@
 extends Control
 const GarageCarousel = preload("res://scripts/garage_carousel.gd")
+const GarageView = preload("res://scripts/garage_view.gd")
 const MilestonePrompt = preload("res://scripts/milestone_prompt.gd")
 const GarageStats = preload("res://scripts/garage_stats.gd")
 const Typeface = preload("res://scripts/typeface.gd")
@@ -10,6 +11,7 @@ const LandscapeUI = preload("res://scripts/landscape_ui.gd")
 const EnvironmentGallery = preload("res://scripts/environment_gallery.gd")
 var wide_ui := LandscapeUI.new()
 var environment_gallery := EnvironmentGallery.new()
+var garage_view := GarageView.new()
 const WHITE := Art.WHITE
 const DIM := UI.MUTED
 const GOLD := Art.GOLD
@@ -29,8 +31,11 @@ var ui_touch_control := ""
 var live_extra_y := 0.0
 var menu_group_anchor := -1.0
 
+func _uses_garage_view() -> bool:
+	return game.mode == game.Mode.GARAGE and game.garage_tab != game.GaragePage.MASTERY
+
 func _shift(anchor: float) -> float:
-	if game.screen_layout.landscape: return 0.0
+	if game.screen_layout.landscape or _uses_garage_view(): return 0.0
 	return game.ScreenLayout.menu_shift(game.Mode.keys()[game.mode], anchor, live_extra_y)
 
 func _section(anchor: float) -> void:
@@ -47,6 +52,7 @@ func _ready() -> void:
 	bold = Typeface.scaled(Typeface.HEADING)
 	display = Typeface.scaled(Typeface.DISPLAY)
 	var ids := ["play", "retry", "garage", "home", "pause", "resume", "end", "help", "skip", "sound", "effects", "equip", "revive", "double", "settings", "settings_back", "garage_packages", "garage_mastery", "lesson_try", "lesson_next", "jobs", "jobs_back", "claim0", "claim1", "claim2", "control0", "control1", "control2", "garage_guide", "bait_practice"]
+	ids.append_array(["garage_back", "garage_prev_car", "garage_next_car"])
 	for i in game.CARS.size(): ids.append("car" + str(i))
 	ids.append_array(["environments", "environment_back", "environment_equip"])
 	ids.append("export_playtest")
@@ -54,6 +60,7 @@ func _ready() -> void:
 	for i in game.World.Environments.PLAYABLE.size(): ids.append("environment" + str(i))
 	for i in game.progress.TRACK_COUNT:
 		ids.append("upgrade" + str(i))
+		ids.append("package_preview" + str(i))
 		ids.append("cosmetic" + str(i))
 	for id in ids:
 		var button := Button.new()
@@ -234,6 +241,11 @@ func refresh() -> void:
 		environment_gallery.refresh(self)
 		queue_redraw()
 		return
+	if _uses_garage_view():
+		garage_view.refresh(self)
+		if game.hub_guide != null: game.hub_guide.refresh()
+		queue_redraw()
+		return
 	if game.screen_layout.landscape:
 		wide_ui.refresh(self)
 		if game.hub_guide != null: game.hub_guide.refresh()
@@ -283,25 +295,19 @@ func refresh() -> void:
 				_button("revive", Rect2(40, 851, 310, 60), "TEST / REVIVE", false, game.revived)
 				_button("double", Rect2(370, 851, 310, 60), "TEST / DOUBLE", false, game.doubled)
 		game.Mode.GARAGE:
-			_button("home", Rect2(28, 28, 104, 48), "< BACK")
+			_button("garage_back", Rect2(28, 28, 104, 48), "< BACK")
 			carousel.configure(Rect2(28, 390 + _shift(390), 664, 132))
 			var spec: Resource = game.CARS[game.garage_index]
 			var owned: bool = spec.id in game.progress.owned
 			var equipped: bool = spec.id == game.progress.selected
 			_button("equip", Rect2(28, 614, 664, 64), ("EQUIPPED" if equipped else "EQUIP CAR") if owned else "BUY / " + format_score(spec.cost) + " CR", not equipped, equipped or (not owned and game.progress.credits < spec.cost))
-			_button("garage_packages", Rect2(28, 700, 326, 56), "PACKAGES", false, false, game.garage_tab == 0)
-			_button("garage_mastery", Rect2(366, 700, 326, 56), "MASTERY & LOOKS", false, false, game.garage_tab == 1)
+			_button("garage_packages", Rect2(28, 700, 326, 56), "PACKAGES")
+			_button("garage_mastery", Rect2(366, 700, 326, 56), "MASTERY & LOOKS", false, false, true)
 			for i in game.progress.TRACK_COUNT:
 				var rect := Rect2(28, 774 + i * 134, 664, 120)
-				if game.garage_tab == 0:
-					var installed: bool = game.progress.upgrades[spec.id][i] > 0
-					var cost: int = game.progress.upgrade_cost(spec.id, i)
-					_button("upgrade" + str(i), rect, "", false, not owned or installed or game.progress.credits < cost)
-					_clear_button_surface("upgrade" + str(i))
-				else:
-					_button("cosmetic" + str(i), rect, "", false, not game.progress.mastery_unlocked(spec.id, i))
-					_clear_button_surface("cosmetic" + str(i))
-					buttons["cosmetic" + str(i)].tooltip_text = "Best single run: " + game.progress.Mastery.goal_text(spec.id, i, game.progress.mastery_records[spec.id][i], true)
+				_button("cosmetic" + str(i), rect, "", false, not game.progress.mastery_unlocked(spec.id, i))
+				_clear_button_surface("cosmetic" + str(i))
+				buttons["cosmetic" + str(i)].tooltip_text = "Best single run: " + game.progress.Mastery.goal_text(spec.id, i, game.progress.mastery_records[spec.id][i], true)
 			_button("play", Rect2(28, 1180, 664, 66), "DRIVE / " + game.progress.CAR_NAMES[game.car_index()], true)
 		game.Mode.JOBS:
 			_button("jobs_back", Rect2(28, 28, 104, 48), "< BACK")
@@ -378,6 +384,9 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	if game.mode == game.Mode.ENVIRONMENTS:
 		environment_gallery.draw(self)
+		return
+	if _uses_garage_view():
+		garage_view.draw(self)
 		return
 	if game.screen_layout.landscape:
 		wide_ui.draw(self)
@@ -813,32 +822,14 @@ func _garage() -> void:
 		_text(["SPEED", "ACCELERATION", "AGILITY"][i], Vector2(x + 14, 560), 14, UI.MUTED, true)
 		_text("%d / 100" % stats[i], Vector2(x + 14, 585), 23, spec.accent, true)
 	for i in game.progress.TRACK_COUNT:
-		if game.garage_tab == 0: _garage_upgrade_card(i, spec, owned)
-		else: _garage_mastery_card(i, spec, owned)
+		_garage_mastery_card(i, spec)
 	_section(1168)
 	if game.hint_left > 0:
 		_center(game.hint, 1168, 14, GOLD, true)
-	elif game.garage_tab == 1:
-		_center("Each goal uses one run in this car. Rewards are cosmetic.", 1168, 16, Color("a9c0c7"))
 	else:
-		_center("One purchase per package. Every car keeps its own handling.", 1168, 16, Color("a9c0c7"))
+		_center("Each goal uses one run in this car. Rewards are cosmetic.", 1168, 16, Color("a9c0c7"))
 
-func _garage_upgrade_card(index: int, spec: Resource, owned: bool) -> void:
-	var rect := Rect2(28, 774 + index * 134, 664, 120)
-	_section(rect.position.y)
-	var installed: bool = game.progress.upgrades[spec.id][index] > 0
-	var cost: int = game.progress.upgrade_cost(spec.id, index)
-	var affordable: bool = owned and not installed and game.progress.credits >= cost
-	var edge := Color(spec.accent, 0.48) if affordable or installed else Color("354e57")
-	Art.rounded(self, rect, UI.SELECTED if affordable else UI.PANEL, 12, edge)
-	_text(game.progress.TRACK_NAMES[index], rect.position + Vector2(16, 28), 19, WHITE if owned else Color("a2b6be"), true)
-	_text(GarageStats.package_detail(spec, index), rect.position + Vector2(16, 57), 19, Color("c7d9dc"))
-	_text("INSTALLED ON THIS CAR" if installed else "ONE PURCHASE / PERMANENT", rect.position + Vector2(16, 85), 15, spec.accent if installed else Color("89a7b0"), true)
-	var chip := Rect2(rect.position + Vector2(490, 37), Vector2(158, 50))
-	Art.rounded(self, chip, Color(spec.accent, 0.16) if affordable or installed else Color("263f48"), 8)
-	_text(("INSTALLED" if installed else format_score(cost) + " CR") if owned else "BUY CAR FIRST", chip.position + Vector2(0, 32), 18 if owned else 16, spec.accent if affordable or installed else Color("839fa9"), true, 158, HORIZONTAL_ALIGNMENT_CENTER)
-
-func _garage_mastery_card(index: int, spec: Resource, owned: bool) -> void:
+func _garage_mastery_card(index: int, spec: Resource) -> void:
 	var rect := Rect2(28, 774 + index * 134, 664, 120)
 	_section(rect.position.y)
 	var earned: bool = game.progress.mastery_unlocked(spec.id, index)

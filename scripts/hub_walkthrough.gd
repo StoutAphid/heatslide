@@ -29,7 +29,7 @@ func _present() -> void:
 	if step in [1, 2, 3]:
 		game.mode = game.Mode.GARAGE
 		game.garage_index = game.car_index()
-		game.garage_tab = 1 if step == 3 else 0
+		game.garage_tab = game.GaragePage.MASTERY if step == 3 else game.GaragePage.PACKAGES
 	elif step == 4:
 		game.jobs_return_mode = game.Mode.GARAGE
 		game.mode = game.Mode.JOBS

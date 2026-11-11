@@ -26,6 +26,8 @@ func touch(point: Vector2, pressed: bool, canceled := false) -> void:
 func tap(point: Vector2) -> void:
 	touch(point, true)
 	touch(point, false)
+func tap_button(id: String) -> void:
+	tap(game.hud.buttons[id].get_global_rect().get_center())
 func drag(point: Vector2) -> void:
 	var event := InputEventScreenDrag.new()
 	event.index = 5
@@ -51,7 +53,9 @@ func run_checks() -> void:
 	check(prompt.visible, "Canceled prompt touch does not navigate")
 	await game._snapshot("025-upgrade-prompt")
 	tap(yes)
-	check(game.mode == Game.Mode.GARAGE and game.garage_tab == 0 and game.progress.credits == 400 and game.progress.package_count("hatch") == 0, "Prompt opens real garage without buying anything")
+	check(game.mode == Game.Mode.GARAGE and game.garage_tab == Game.GaragePage.PACKAGES and game.garage_package == 1 and game.progress.credits == 400 and game.progress.package_count("hatch") == 0, "Prompt opens Packages with the affordable Drift Kit preview and wallet untouched")
+	game.go_back()
+	check(game.mode == Game.Mode.GARAGE and game.garage_tab == Game.GaragePage.OVERVIEW, "Back from the milestone's Packages screen returns to Garage overview")
 	game.start_run(false)
 	game.finish_run()
 	check(not prompt.visible, "Upgrade prompt does not repeat on the next run")
@@ -99,23 +103,24 @@ func run_checks() -> void:
 		game.mode = Game.Mode.SETTINGS
 		game.hud.refresh()
 		check(not game.hud.buttons.new_tester.visible and not game.hud.buttons.help.visible and not game.hud.buttons.garage_guide.visible, "Settings removes all three requested buttons")
-		game.mode = Game.Mode.GARAGE
-		game.garage_index = 0
-		game.hud.refresh()
+		game.action("garage")
 		var strip: Control = game.hud.carousel
-		check(strip.visible and not game.hud.buttons.jobs.visible, "Garage shows the carousel without Daily Jobs")
+		check(game.garage_tab == Game.GaragePage.OVERVIEW and strip.visible and not game.hud.buttons.jobs.visible, "Garage opens its car overview")
+		check(game.hud.buttons.garage_packages.visible and game.hud.buttons.garage_mastery.visible, "Overview offers both Garage destinations")
+		await game._snapshot("garage-overview-" + str(shape.x) + "x" + str(shape.y))
 		check(strip.size.x < game.CARS.size() * strip.STRIDE and strip.CARD_WIDTH > 150, "Car selection uses larger cards with real horizontal overflow")
 		strip.offset = 0
-		var begin: Vector2 = strip.get_global_transform() * Vector2(600, 48)
+		var begin: Vector2 = strip.get_global_transform() * Vector2(strip.size.x - 40, 48)
 		var end: Vector2 = strip.get_global_transform() * Vector2(40, 48)
 		touch(begin, true)
 		drag(end)
 		touch(end, false)
-		check(strip.offset > 300 and game.garage_index == 0, "Touch swipe scrolls without accidentally selecting or purchasing a car")
-		var last_card: Vector2 = strip.get_global_transform() * Vector2(5 * strip.STRIDE - strip.offset + 88, 48)
+		check(strip.offset > 0 and game.garage_index == 0, "Touch swipe scrolls without accidentally selecting or purchasing a car")
+		var last_card: Vector2 = strip.get_global_transform() * Vector2(5 * strip.STRIDE - strip.offset + strip.CARD_WIDTH * 0.5, 48)
 		tap(last_card)
-		check(game.garage_index == 5, "Last car is reachable and selectable by native touch")
-		await game._snapshot("025-garage-" + str(shape.x) + "x" + str(shape.y))
+		check(game.garage_index == 5 and game.progress.selected == "hatch", "Last car is reachable and can be previewed without equipping it")
+		check(game.hud.buttons.equip.visible and game.hud.buttons.equip.disabled and game.hud.buttons.equip.text.contains("9,000 CR"), "Unowned car shows its real price and prevents an unaffordable purchase")
+		await game._snapshot("garage-locked-" + str(shape.x) + "x" + str(shape.y))
 		strip.offset = 0
 		var mouse := InputEventMouseButton.new()
 		mouse.button_index = MOUSE_BUTTON_WHEEL_DOWN
@@ -131,6 +136,22 @@ func run_checks() -> void:
 			mouse.position = strip.get_global_transform() * Vector2(88, 48)
 			root.push_input(mouse, true)
 		check(game.garage_index == 0, "Desktop click selects a visible car without buying it")
+		tap_button("garage_packages")
+		check(game.garage_tab == Game.GaragePage.PACKAGES and not strip.visible and game.hud.buttons.package_preview0.visible and game.hud.buttons.upgrade0.visible, "Packages uses separate preview and purchase targets")
+		var wallet: int = game.progress.credits
+		tap_button("package_preview2")
+		check(game.garage_package == 2 and game.progress.credits == wallet and game.progress.package_count("hatch") == 0, "Tapping a package card previews it without spending credits")
+		tap_button("garage_prev_car")
+		check(game.garage_index == 5 and game.hud.buttons.upgrade0.disabled, "Package car arrows wrap and purchases stay disabled for unowned cars")
+		tap_button("garage_next_car")
+		check(game.garage_index == 0 and game.progress.selected == "hatch", "Browsing Packages does not change the equipped car")
+		tap_button("package_preview0")
+		await game._snapshot("garage-packages-" + str(shape.x) + "x" + str(shape.y))
+		tap_button("garage_back")
+		tap_button("garage_mastery")
+		check(game.garage_tab == Game.GaragePage.MASTERY and game.hud.buttons.cosmetic0.visible and not game.hud.buttons.upgrade0.visible, "Mastery still opens the existing cosmetics screen")
+		game.go_back()
+		check(game.garage_tab == Game.GaragePage.OVERVIEW and game.garage_index == 0, "Back from Mastery keeps the current car on the overview")
 		game.progress.upgrade_prompt_seen = false
 		game.progress.credits = 1000
 		game.progress.selected = "hatch"

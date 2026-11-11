@@ -25,6 +25,13 @@ func fits() -> bool:
 		if item.visible and not safe.encloses(item.get_global_rect()): return false
 	return true
 
+func buttons_separated() -> bool:
+	var controls: Array = game.hud.buttons.values().filter(func(button): return button.visible)
+	for i in controls.size():
+		for j in range(i + 1, controls.size()):
+			if controls[i].get_global_rect().grow(-1).intersects(controls[j].get_global_rect().grow(-1)): return false
+	return true
+
 func run_checks() -> void:
 	game = Game.new()
 	game.test_mode = true
@@ -51,18 +58,16 @@ func run_checks() -> void:
 			game.hud.refresh()
 			await game._snapshot("rotation-" + device.name + "-" + str(mode))
 			check(fits(), device.name + ": all screen %d actions fit the safe area" % mode)
-			var controls: Array = game.hud.buttons.values().filter(func(button): return button.visible)
-			var separated := true
-			for i in controls.size():
-				for j in range(i + 1, controls.size()):
-					if controls[i].get_global_rect().grow(-1).intersects(controls[j].get_global_rect().grow(-1)): separated = false
-			check(separated, device.name + ": screen %d buttons do not overlap" % mode)
+			check(buttons_separated(), device.name + ": screen %d buttons do not overlap" % mode)
 			if mode == Game.Mode.SETTINGS:
 				var slider: HSlider = game.hud.sliders.music
 				var point: Vector2 = slider.get_global_transform() * Vector2(14 + (slider.size.x - 28) * 0.25, slider.size.y / 2)
 				touch(point, true)
 				touch(point, false)
 				check(is_equal_approx(game.progress.music_volume, 0.25), device.name + ": sound slider responds at its wide-layout position")
+		game.action("garage")
+		game.action("garage_packages")
+		check(fits() and buttons_separated(), device.name + ": package previews and buy controls fit separately inside the wide safe area")
 		for control_mode in game.Controls.MODES:
 			game.progress.control_mode = control_mode
 			game.start_run(false)
@@ -136,6 +141,14 @@ func run_checks() -> void:
 	await process_frame
 	await process_frame
 	check(game.mode == Game.Mode.PAUSED and fits() and game.score == 1234, "Rotating while paused keeps the run paused and fits the wide pause controls")
+	game.action("garage")
+	game.action("garage_packages")
+	game.action("garage_next_car")
+	game.action("package_preview2")
+	root.size = Vector2i(360, 808)
+	await process_frame
+	await process_frame
+	check(game.garage_tab == Game.GaragePage.PACKAGES and game.garage_index == 1 and game.garage_package == 2 and fits() and buttons_separated(), "Rotating Packages keeps the previewed car and package")
 	game.free()
 	print("ROTATION: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

@@ -171,8 +171,7 @@ func run_checks() -> void:
 		var enabled: bool = game.progress.sound
 		tap("sound")
 		check(game.progress.sound != enabled, "Settings sound remains touch responsive")
-		game.mode = Game.Mode.GARAGE
-		game.hud.refresh()
+		game.action("garage")
 		check(game.hud.carousel.visible and not game.hud.buttons.jobs.visible, "Garage retains car selection and hides unrelated jobs")
 	game.free()
 	print("CONTROLS AND SETTINGS: %d checks, %d failures" % [checks, failures])
