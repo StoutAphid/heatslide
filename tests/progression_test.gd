@@ -19,19 +19,19 @@ func run_checks() -> void:
 	var progress := Progress.new()
 	check(Game.CARS.size() == 6 and progress.upgrades.size() == 6, "Six cars retain independent packages and mastery")
 	check(progress.owned == ["hatch"] and progress.upgrades.hatch == [0, 0, 0], "Fresh starter has three optional empty packages")
-	progress.credits = 22000
+	progress.credits = 9000
 	check(progress.buy_car(Game.CARS[5]) and progress.credits == 0 and progress.selected == "prototype", "Apex can be bought directly with no prior cars or upgrades")
 	check(progress.upgrades.hatch == [0, 0, 0] and progress.owned.size() == 2, "Buying a later car does not require or grant predecessor builds")
 	check(not progress.buy_car(Game.CARS[5]), "Owned cars cannot debit the wallet twice")
 	progress.credits = 2399
 	check(not progress.buy_car(Game.CARS[1]) and progress.credits == 2399, "Unaffordable cars cannot debit the wallet")
 	progress.credits = 1000000
-	var total := 22000
+	var total := 9000
 	for i in range(1, 5):
 		var before := progress.credits
 		check(progress.buy_car(Game.CARS[i]) and progress.credits == before - Game.CARS[i].cost, "Car costs exactly its advertised price: " + Game.CARS[i].id)
 		total += Game.CARS[i].cost
-	check(total == 49600, "Six-car purchase total remains 49,600 credits")
+	check(total == 25900, "Six-car purchase total remains 25,900 credits")
 	var package_total := 0
 	for id in Progress.IDS:
 		for track in 3:
@@ -41,7 +41,7 @@ func run_checks() -> void:
 			package_total += cost
 	var before := progress.credits
 	check(not progress.upgrade("hatch", 0) and progress.upgrade_cost("hatch", 0) == 0 and progress.credits == before, "An installed package cannot be bought again")
-	check(package_total == 12630 and total + package_total == 62230, "All 18 packages total 12,630 credits; complete fleet costs 62,230")
+	check(package_total == 12630 and total + package_total == 38530, "All 18 packages total 12,630 credits; complete fleet costs 38,530")
 	progress = Progress.new()
 	progress.credits = 449
 	check(not progress.upgrade("hatch", 0) and progress.credits == 449, "Insufficient funds leave package and wallet unchanged")

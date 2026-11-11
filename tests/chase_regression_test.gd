@@ -22,29 +22,31 @@ func run_checks() -> void:
 				player.velocity = player.forward() * player.speed
 				if nitro: player.collect("nitro")
 				var chase := Pursuit.new()
+				chase.spawn_left = INF
 				chase.announce_enemy(player.position - player.forward() * 500, player, world)
 				var random := RandomNumberGenerator.new()
 				random.seed = 913
 				var caught := false
 				var duration := 0.0
-				for frame in 24 * 120:
+				for frame in 36 * 120:
 					player.step(1.0 / 120, Vector2.ZERO, false)
-					for event in chase.step(1.0 / 120, player, world, player.position + player.forward() * 165, random, frame / 120.0, false):
+					for event in chase.step(1.0 / 120, player, world, player.position + player.forward() * 165, random, frame / 120.0):
 						if event.kind == "contact": caught = true
 					duration = (frame + 1) / 120.0
 					if caught: break
-				check(caught, "%s built=%s nitro=%s: production rear chaser catches straight driver in %.1fs" % [spec.id, built, nitro, duration])
+				check(caught, "%s built=%s nitro=%s: rear chaser catches straight driver with opening relief in %.1fs" % [spec.id, built, nitro, duration])
 		_test_bait(spec)
 	_test_full_runs()
 	print("CHASE REGRESSION: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
 func _test_bait(spec: Resource) -> void:
 	# Different grip and turn radii need different turn-in distances.
-	var successful := 0
-	for lead in [0.0, 30.0, 60.0, 90.0]:
-		if _bait_attempt(spec, lead): successful += 1
-	check(successful > 0, "%s: a safe corner dodge baits a scored crash (%d/4 turn-in distances)" % [spec.id, successful])
-func _bait_attempt(spec: Resource, lead: float) -> bool:
+	for elapsed in [0.0, 32.0]:
+		var successful := 0
+		for lead in [0.0, 30.0, 60.0, 90.0]:
+			if _bait_attempt(spec, lead, elapsed): successful += 1
+		check(successful > 0, "%s at %.0fs: a safe corner dodge baits a scored crash (%d/4 turn-in distances)" % [spec.id, elapsed, successful])
+func _bait_attempt(spec: Resource, lead: float, elapsed: float) -> bool:
 	var world := World.new()
 	world.practice_obstacles.assign([{"rect": Rect2(-60, -180, 120, 80), "kind": 0, "tone": 0.0, "code": 1}])
 	var player := Vehicle.new()
@@ -53,6 +55,7 @@ func _bait_attempt(spec: Resource, lead: float) -> bool:
 	player.position = Vector2(74, lead)
 	player.velocity = Vector2.UP * player.speed
 	var chase := Pursuit.new()
+	chase.spawn_left = INF
 	var enemy := chase.add_enemy(Vector2(50, 260 + lead), player.position, Pursuit.CHASE_REFERENCE_SPEED)
 	enemy.engaged = true
 	enemy.ram_cooldown = 0
@@ -63,7 +66,7 @@ func _bait_attempt(spec: Resource, lead: float) -> bool:
 	for frame in 180:
 		player.step(1.0 / 60, Vector2.RIGHT, true)
 		clear = clear and world.is_clear(player.position, 20)
-		for event in chase.step(1.0 / 60, player, world, player.position, random, 0, false):
+		for event in chase.step(1.0 / 60, player, world, player.position, random, elapsed):
 			if event.kind == "crash" and event.scored: crashed = true
 		if crashed: break
 	return crashed and clear

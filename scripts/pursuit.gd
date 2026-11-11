@@ -17,6 +17,12 @@ const AIM_INTERVAL_SCALE := 0.90 # 10% shorter time between target updates.
 const STEERING_ACCURACY := 1.04 # 4% more turning response; rams stay committed.
 const TRAIL_LEAD := 0.42 # Old value 0.35; followers aim a little further ahead.
 const RAM_LEAD_SECONDS := 0.31 # Old value 0.28; no mid-ram retargeting.
+const OPENING_FULL_RELIEF_SECONDS := 15.0
+const OPENING_END_SECONDS := 32.0
+const OPENING_TURN_SCALE := 0.88
+const OPENING_SPEED_SCALE := 0.92
+const OPENING_LEAD_SCALE := 0.70
+const OPENING_REACTION_DELAY := 0.18
 var enemies: Array[Dictionary] = []
 var warnings: Array[Dictionary] = []
 var spawn_left := FIRST_ARRIVAL_DELAY
@@ -132,6 +138,10 @@ func step(delta: float, player: RefCounted, world: RefCounted, camera: Vector2, 
 				else: spawn_left = 0.20 if replacement_pending else 0.35
 			else:
 				spawn_left = 0.6
+	# The normal run spawner is disabled in scripted practice lessons.
+	var opening_relief := 0.0
+	if auto_spawn:
+		opening_relief = 1.0 - smoothstep(OPENING_FULL_RELIEF_SECONDS, OPENING_END_SECONDS, elapsed)
 	var dead: Dictionary = {}
 	for enemy in enemies:
 		var car: RefCounted = enemy.car
@@ -156,6 +166,8 @@ func step(delta: float, player: RefCounted, world: RefCounted, camera: Vector2, 
 			if _scenery_contact(enemy, world, events): dead[enemy.id] = true
 			continue
 		if play_area.has_point(car.position): enemy.engaged = true
+		var relief := opening_relief if enemy.engaged else 0.0
+		car.turn_rate *= lerpf(1.0, OPENING_TURN_SCALE, relief)
 		# A crash from a recent close chase counts even after a quick clean dodge.
 		if enemy.engaged and distance < 320: enemy.bait_left = 3.0
 		if distance > 850: enemy.bait_left = 0.0
@@ -170,11 +182,13 @@ func step(delta: float, player: RefCounted, world: RefCounted, camera: Vector2, 
 			var cutter: bool = enemy.id % 2 == 0 or enemy.fast
 			var prediction := clampf(distance / (enemy.base_speed * (1.0 + heat * 0.24)), 0.04, 1.0 + heat * 0.35)
 			if not cutter: prediction *= TRAIL_LEAD
+			prediction *= lerpf(1.0, OPENING_LEAD_SCALE, relief)
 			enemy.target = predict_position(player, prediction)
 			var attacking: bool = enemy.engaged
 			enemy.route = [] if attacking else navigator.route(world, car.position, enemy.target)
 			enemy.think = lerpf(0.72, 0.38, heat) + (enemy.id % 3) * 0.06 if attacking else lerpf(0.48, 0.22, heat) + (enemy.id % 3) * 0.04
 			enemy.think *= AIM_INTERVAL_SCALE
+			enemy.think += relief * OPENING_REACTION_DELAY
 			if player.velocity.length() > 80 and absf(observed_turn) < 0.35:
 				enemy.think = minf(enemy.think, maxf(0.08, distance / (enemy.base_speed * 2)))
 		if enemy.engaged and enemy.escape_left <= 0 and enemy.ram_left <= 0 and enemy.ram_cooldown <= 0 and distance < 360 and distance > 80:
@@ -186,8 +200,8 @@ func step(delta: float, player: RefCounted, world: RefCounted, camera: Vector2, 
 				enemy.windup = 0.4 if introductory and elapsed < 40 else 0.25
 				enemy.ram_left = 1.5 if introductory and elapsed < 40 else (0.85 if not enemy.fast else 1.0)
 				enemy.bait_left = 3.0
-				enemy.ram_cooldown = lerpf(2.6, 1.35, heat)
-				var strike: Vector2 = predict_position(player, RAM_LEAD_SECONDS)
+				enemy.ram_cooldown = lerpf(2.6, 1.35, heat) + relief * 0.35
+				var strike: Vector2 = predict_position(player, RAM_LEAD_SECONDS * lerpf(1.0, OPENING_LEAD_SCALE, relief))
 				enemy.ram_target = strike + (strike - car.position).normalized() * 280
 		var aim: Vector2 = enemy.target
 		if enemy.ram_left > 0:
@@ -231,6 +245,7 @@ func step(delta: float, player: RefCounted, world: RefCounted, camera: Vector2, 
 			aim = enemy.escape_target
 			speed_factor = maxf(speed_factor, 0.8)
 		var target_speed: float = enemy.base_speed * lerpf(0.99, 1.15, heat) * speed_factor
+		target_speed *= lerpf(1.0, OPENING_SPEED_SCALE, relief)
 		if enemy.windup > 0 and introductory and elapsed < 40: target_speed *= 0.85
 		car.speed = move_toward(car.speed, target_speed, enemy.base_speed * delta * 1.4)
 		car.step(delta, aim - car.position, true)

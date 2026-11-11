@@ -620,12 +620,11 @@ func show_hint(text: String, duration := 1.8) -> void:
 	hint = text
 	hint_left = duration
 
-func garage_offer() -> String:
+func has_affordable_upgrade() -> bool:
 	for track in progress.TRACK_COUNT:
 		var price := progress.upgrade_cost(progress.selected, track)
-		if price > 0 and progress.credits >= price:
-			return "%s / %d CR" % [progress.TRACK_NAMES[track], price]
-	return "GARAGE / SPEND CREDITS"
+		if price > 0 and progress.credits >= price: return true
+	return false
 
 func action(id: String) -> void:
 	sound.play("click", -8)

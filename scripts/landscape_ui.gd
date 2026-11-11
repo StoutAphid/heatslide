@@ -14,7 +14,7 @@ func refresh(h: Control) -> void:
 		g.Mode.TITLE:
 			h._button("settings", Rect2(right + 390, 28, 274, 68), "SETTINGS")
 			h._button("play", Rect2(right, bottom - 338, 664, 88), "START CHASE", true)
-			h._button("garage", Rect2(right, bottom - 230, 664, 80), g.garage_offer())
+			h._button("garage", Rect2(right, bottom - 230, 664, 80), "GARAGE")
 			h._button("jobs", Rect2(right, bottom - 130, 320, 72), "DAILY JOBS")
 			h._button("environments", Rect2(right + 340, bottom - 130, 324, 72), "ENVIRONMENTS")
 		g.Mode.SETTINGS, g.Mode.PAUSED:
@@ -68,7 +68,7 @@ func refresh(h: Control) -> void:
 		g.Mode.OVER:
 			h._button("jobs", Rect2(right, 128, 664, 80), "DAILY JOBS", g.progress.ready_job_credits() > 0)
 			h._button("retry", Rect2(right, bottom - 338, 664, 88), "ONE MORE RUN", true)
-			h._button("garage", Rect2(right, bottom - 230, 664, 80), g.garage_offer())
+			h._button("garage", Rect2(right, bottom - 230, 664, 80), "GARAGE")
 			h._button("home", Rect2(right, bottom - 130, 664, 72), "BACK TO TITLE")
 			if g.ads.available():
 				h._button("revive", Rect2(right, 270, 320, 72), "TEST / REVIVE", false, g.revived)

@@ -36,7 +36,7 @@ func run_checks() -> void:
 	game.progress.credits = 399
 	game.start_run(false)
 	game.finish_run()
-	check(not game.hud.milestone.visible, "No upgrade prompt before a package is affordable")
+	check(not game.hud.milestone.visible and not game.hud.garage_dot.is_visible_in_tree(), "Unaffordable upgrades show neither the prompt nor the dot")
 	game.progress.credits = 400
 	game.start_run(false)
 	game.finish_run()
@@ -55,6 +55,8 @@ func run_checks() -> void:
 	game.start_run(false)
 	game.finish_run()
 	check(not prompt.visible, "Upgrade prompt does not repeat on the next run")
+	check(game.hud.buttons.garage.text == "GARAGE" and game.hud.garage_dot.is_visible_in_tree(), "Affordable package adds a dot to the plain Garage button")
+	await game._snapshot("027-garage-dot-portrait")
 	game.progress.save_path = "res://qa/garage-prompt-fixture.cfg"
 	game.progress.save()
 	var restored := Game.Progress.new()
@@ -91,6 +93,9 @@ func run_checks() -> void:
 		root.size = shape
 		await process_frame
 		await process_frame
+		game.mode = Game.Mode.TITLE
+		game.hud.refresh()
+		check(game.hud.buttons.garage.text == "GARAGE" and not game.hud.garage_dot.is_visible_in_tree(), "Title Garage remains plain")
 		game.mode = Game.Mode.SETTINGS
 		game.hud.refresh()
 		check(not game.hud.buttons.new_tester.visible and not game.hud.buttons.help.visible and not game.hud.buttons.garage_guide.visible, "Settings removes all three requested buttons")
@@ -136,5 +141,12 @@ func run_checks() -> void:
 		check(prompt.visible and game.screen_layout.safe.grow(1).encloses(global_card), "Milestone prompt fits the current phone/tablet orientation")
 		game.go_back()
 		check(not prompt.visible and game.mode == Game.Mode.OVER, "Android Back dismisses just the prompt")
+		var button: Button = game.hud.buttons.garage
+		check(button.text == "GARAGE" and game.hud.garage_dot.is_visible_in_tree() and button.get_global_rect().encloses(game.hud.garage_dot.get_global_rect()), "Garage dot fits the results button")
+		if shape.x > shape.y: await game._snapshot("027-garage-dot-landscape")
+		game.progress.upgrades.hatch = [1, 1, 1]
+		game.hud.refresh()
+		check(not game.hud.garage_dot.is_visible_in_tree(), "Installed packages clear the dot")
+		game.progress.upgrades.hatch = [0, 0, 0]
 	print("GARAGE AND PROMPTS: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

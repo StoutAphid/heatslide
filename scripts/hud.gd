@@ -14,6 +14,7 @@ const WHITE := Art.WHITE
 const DIM := UI.MUTED
 const GOLD := Art.GOLD
 const INK := Art.INK
+var garage_dot: Panel
 var carousel: Control
 var milestone: Control
 var game: Node2D
@@ -66,6 +67,19 @@ func _ready() -> void:
 		button.pressed.connect(func(): game.action(id))
 		add_child(button)
 		buttons[id] = button
+	garage_dot = Panel.new()
+	garage_dot.name = "UpgradeDot"
+	garage_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var dot_style := StyleBoxFlat.new()
+	dot_style.bg_color = Color("60baff")
+	dot_style.set_corner_radius_all(6)
+	garage_dot.add_theme_stylebox_override("panel", dot_style)
+	buttons.garage.add_child(garage_dot)
+	garage_dot.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	garage_dot.offset_left = -33
+	garage_dot.offset_right = -21
+	garage_dot.offset_top = -6
+	garage_dot.offset_bottom = 6
 	var knob_image := Image.new()
 	knob_image.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28"><circle cx="14" cy="14" r="12" fill="#ffd02f"/><circle cx="14" cy="14" r="4" fill="#202326"/></svg>')
 	var knob := ImageTexture.create_from_image(knob_image)
@@ -212,6 +226,7 @@ func refresh() -> void:
 	cancel_touch()
 	_apply_screen_layout()
 	carousel.visible = false
+	garage_dot.visible = game.mode == game.Mode.OVER and game.has_affordable_upgrade()
 	milestone.refresh()
 	for button in buttons.values(): button.visible = false
 	for slider in sliders.values(): slider.visible = false
@@ -262,7 +277,7 @@ func refresh() -> void:
 			var ready: int = game.progress.ready_job_credits()
 			_button("jobs", Rect2(40, 112, 640, 56), "CLAIM DAILY JOBS / +%d CR" % ready if ready > 0 else "DAILY JOBS / VIEW PROGRESS", ready > 0)
 			_button("retry", Rect2(40, 966, 640, 80), "ONE MORE RUN", true)
-			_button("garage", Rect2(40, 1060, 640, 64), game.garage_offer())
+			_button("garage", Rect2(40, 1060, 640, 64), "GARAGE")
 			_button("home", Rect2(248, 1151, 224, 48), "BACK TO TITLE")
 			if game.ads.available():
 				_button("revive", Rect2(40, 851, 310, 60), "TEST / REVIVE", false, game.revived)
