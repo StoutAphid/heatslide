@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="600" viewBox="0 0 128 200">
+  <defs>
+    <linearGradient id="p" x2="1">
+      <stop stop-color="#352438" />
+      <stop offset=".2" stop-color="#977a81" />
+      <stop offset=".52" stop-color="#542b42" />
+      <stop offset="1" stop-color="#3a2538" />
+    </linearGradient>
+    <linearGradient id="g" x2="1" y2="1">
+      <stop stop-color="#a7e3df" />
+      <stop offset=".4" stop-color="#345d69" />
+      <stop offset="1" stop-color="#122b3a" />
+    </linearGradient>
+  </defs>
+  <g fill="#182b34" stroke="#58717a" stroke-width="2">
+    <rect x="7" y="41" width="24" height="35" rx="5" />
+    <rect x="97" y="41" width="24" height="35" rx="5" />
+    <rect x="6" y="135" width="25" height="38" rx="5" />
+    <rect x="97" y="135" width="25" height="38" rx="5" />
+  </g>
+  <path d="M56 13 H72 L88 26 L108 32 L113 61 L101 86 L109 126 L115 153 L104 179 H24 L13 153 L19 126 L27 86 L15 61 L20 32 L40 26Z" fill="#1a303a" />
+  <path d="M57 19 H71 L86 31 L103 37 L107 60 L96 86 L104 126 L109 153 L100 173 H28 L19 153 L24 126 L32 86 L21 60 L25 37 L42 31Z" fill="url(#p)" />
+  <g id="shoulder-livery">
+    <polygon points="25.474,54.715 27.996,53.932 28.200,54.000 29.965,62.193 27.321,66.259" fill="#ff6779" />
+    <polygon points="27.474,67.212 30.343,63.948 30.782,65.988 28.055,70.846" fill="#fff0e4" />
+    <polygon points="102.526,54.715 100.004,53.932 99.800,54.000 98.035,62.193 100.679,66.259" fill="#ff6779" />
+    <polygon points="100.526,67.212 97.657,63.948 97.218,65.988 99.945,70.846" fill="#fff0e4" />
+  </g>
+  <g id="hood-livery">
+    <polygon points="55.753,36.479 71.743,33.456 73.052,41.313 53.629,49.224" fill="#ff6779" />
+    <polygon points="53.000,53.000 53.000,53.000 53.229,51.627 73.402,43.411 73.710,45.262 53.359,54.438" fill="#fff0e4" />
+    <g transform="translate(60 63) scale(1.0)">
+      <polygon points="-2.000,-1.000 12.000,-1.000 11.000,9.000 -3.000,9.000" fill="#fff2d8" />
+      <rect x="1.25" y="0.00" width="1.26" height="1.66" fill="#162431" />
+      <rect x="0.00" y="1.65" width="1.26" height="1.66" fill="#162431" />
+      <rect x="1.25" y="1.65" width="1.26" height="1.66" fill="#162431" />
+      <rect x="1.25" y="3.30" width="1.26" height="1.66" fill="#162431" />
+      <rect x="1.25" y="4.95" width="1.26" height="1.66" fill="#162431" />
+      <rect x="0.00" y="6.60" width="1.26" height="1.66" fill="#162431" />
+      <rect x="1.25" y="6.60" width="1.26" height="1.66" fill="#162431" />
+      <rect x="2.50" y="6.60" width="1.26" height="1.66" fill="#162431" />
+      <rect x="5.00" y="0.00" width="1.26" height="1.66" fill="#162431" />
+      <rect x="6.25" y="0.00" width="1.26" height="1.66" fill="#162431" />
+      <rect x="7.50" y="0.00" width="1.26" height="1.66" fill="#162431" />
+      <rect x="5.00" y="1.65" width="1.26" height="1.66" fill="#162431" />
+      <rect x="7.50" y="1.65" width="1.26" height="1.66" fill="#162431" />
+      <rect x="5.00" y="3.30" width="1.26" height="1.66" fill="#162431" />
+      <rect x="7.50" y="3.30" width="1.26" height="1.66" fill="#162431" />
+      <rect x="5.00" y="4.95" width="1.26" height="1.66" fill="#162431" />
+      <rect x="7.50" y="4.95" width="1.26" height="1.66" fill="#162431" />
+      <rect x="5.00" y="6.60" width="1.26" height="1.66" fill="#162431" />
+      <rect x="6.25" y="6.60" width="1.26" height="1.66" fill="#162431" />
+      <rect x="7.50" y="6.60" width="1.26" height="1.66" fill="#162431" />
+    </g>
+  </g>
+  <path d="M39 49 L51 59 L46 78 L32 66Z M89 49 L77 59 L82 78 L96 66Z" fill="#2a454e" />
+  <path d="M49 80 Q64 70 79 80 L87 131 L76 145 H52 L41 131Z" fill="#172f3c" />
+  <path d="M51 83 Q64 75 77 83 L82 109 L75 126 H53 L46 109Z" fill="url(#g)" />
+  <path d="M52 85 Q64 79 75 85 L72 91 H52Z" fill="#e2fff0" opacity=".65" />
+  <path d="M27 92 L39 104 L33 132 L22 139Z M101 92 L89 104 L95 132 L106 139Z" fill="#213f49" />
+  <path d="M28 39 L42 36 L41 43 L26 47Z M100 39 L86 36 L87 43 L102 47Z" fill="#e9ffed" stroke="#81c9c0" stroke-width="1.5" />
+  <path d="M29 50 L34 60 M99 50 L94 60" stroke="#ab9193" stroke-width="3" />
+  <path d="M24 142 H41 L46 159 H23Z M104 142 H87 L82 159 H105Z" fill="#254450" />
+  <path d="M29 146 H39 M28 151 H41 M89 146 H99 M87 151 H100" stroke="#8eaeb5" stroke-width="2" />
+  <path d="M15 158 L27 151 H101 L113 158 L108 169 H20Z" fill="#203945" />
+  <path d="M22 159 H106" stroke="#ab9193" stroke-width="3" />
+  <path d="M28 173 H100" stroke="#ec7962" stroke-width="4" />
+  <path d="M44 173 V180 M54 173 V182 M74 173 V182 M84 173 V180" stroke="#a7bdbe" stroke-width="2" />
+  <rect x="15" y="84" width="15" height="8" rx="3" fill="#542b42" stroke="#203e47" stroke-width="2" />
+  <rect x="98" y="84" width="15" height="8" rx="3" fill="#542b42" stroke="#203e47" stroke-width="2" />
+</svg>

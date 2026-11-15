@@ -68,6 +68,8 @@ func run_checks() -> void:
 		game.action("garage")
 		game.action("garage_packages")
 		check(fits() and buttons_separated(), device.name + ": package previews and buy controls fit separately inside the wide safe area")
+		game.action("garage_mastery")
+		check(fits() and buttons_separated(), device.name + ": Livery Lab tiles and actions fit separately inside the wide safe area")
 		for control_mode in game.Controls.MODES:
 			game.progress.control_mode = control_mode
 			game.start_run(false)
@@ -149,6 +151,15 @@ func run_checks() -> void:
 	await process_frame
 	await process_frame
 	check(game.garage_tab == Game.GaragePage.PACKAGES and game.garage_index == 1 and game.garage_package == 2 and fits() and buttons_separated(), "Rotating Packages keeps the previewed car and package")
+	game.action("garage_mastery")
+	game.action("livery2")
+	game.action("livery_stock")
+	root.size = Vector2i(808, 360)
+	await process_frame
+	await process_frame
+	check(game.garage_tab == Game.GaragePage.MASTERY and game.garage_index == 1 and game.garage_livery == 2 and game.garage_livery_stock and fits() and buttons_separated(), "Rotating Livery Lab preserves the car, selected livery and stock comparison")
+	game.action("livery_preview")
+	check(not game.garage_livery_stock and game.garage_livery == 2 and game.progress.equipped_livery("coupe") == -1, "After rotating, toggling preview returns to the same livery without equipping it")
 	game.free()
 	print("ROTATION: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

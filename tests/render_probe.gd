@@ -15,7 +15,7 @@ func run_probe() -> void:
 	game.progress.selected = "prototype"
 	game.progress.upgrades.prototype = [1, 1, 1]
 	game.progress.record_mastery("prototype", {"score": 3600, "takedowns": 7, "clean_exits": 6, "near_misses": 6, "nitro_takedowns": 2})
-	game.progress.cosmetics.prototype = [1, 1, 1]
+	game.progress.toggle_cosmetic("prototype", 1)
 	game.start_run(false)
 	game.pursuit.spawn_left = 99999
 	game.powers.magnet_left = 60
@@ -42,7 +42,7 @@ func run_probe() -> void:
 	durations.sort()
 	var mean := sum / durations.size()
 	var p95 := durations[int(durations.size() * 0.95)]
-	print("NATIVE RENDER: all-package Apex + all cosmetics + new fonts/audio + eight-car chase + active drifts + powers + repeated bursts; %.2fms mean, %.2fms p95; GPU=%s" % [mean, p95, RenderingServer.get_video_adapter_name()])
+	print("NATIVE RENDER: all-package Apex + fitted livery + new fonts/audio + eight-car chase + active drifts + powers + repeated bursts; %.2fms mean, %.2fms p95; GPU=%s" % [mean, p95, RenderingServer.get_video_adapter_name()])
 	print("DESKTOP FRAME TARGET: " + ("PASS" if p95 < 33.4 else "NEEDS DEVICE REVIEW"))
 	root.get_texture().get_image().save_png("res://qa/10-render-stress.png")
 	game.free()

@@ -63,6 +63,8 @@ var death_reason := "WRECKED."
 var garage_index := 0
 var garage_tab: int = GaragePage.OVERVIEW
 var garage_package := 0
+var garage_livery := 1
+var garage_livery_stock := false
 var run_car_id := "hatch"
 var run_environment_id := "pine_ridge"
 var environment_index := 0
@@ -636,6 +638,11 @@ func has_affordable_upgrade() -> bool:
 		if price > 0 and progress.credits >= price: return true
 	return false
 
+func _reset_livery_preview() -> void:
+	var equipped := progress.equipped_livery(CARS[garage_index].id)
+	garage_livery = 1 if equipped < 0 else equipped
+	garage_livery_stock = false
+
 func action(id: String) -> void:
 	sound.play("click", -8)
 	match id:
@@ -738,20 +745,36 @@ func action(id: String) -> void:
 		"car0", "car1", "car2", "car3", "car4", "car5":
 			garage_index = int(id.right(1))
 			hint_left = 0
+			if garage_tab == GaragePage.MASTERY: _reset_livery_preview()
 		"garage_prev_car", "garage_next_car":
 			garage_index = posmod(garage_index + (-1 if id == "garage_prev_car" else 1), CARS.size())
 			hint_left = 0.0
+			if garage_tab == GaragePage.MASTERY: _reset_livery_preview()
 		"garage_packages":
 			garage_tab = GaragePage.PACKAGES
 			hint_left = 0.0
 		"garage_mastery":
+			if garage_tab != GaragePage.MASTERY: _reset_livery_preview()
 			garage_tab = GaragePage.MASTERY
 			hint_left = 0.0
+		"livery_stock":
+			garage_livery_stock = true
+		"livery_preview":
+			garage_livery_stock = false
+		"livery0", "livery1", "livery2":
+			garage_livery = int(id.right(1))
+			garage_livery_stock = false
+		"livery_restore_stock":
+			if garage_livery_stock and progress.restore_stock(CARS[garage_index].id):
+				_save()
 		"package_preview0", "package_preview1", "package_preview2":
 			garage_package = int(id.right(1))
 			hint_left = 0.0
 		"cosmetic0", "cosmetic1", "cosmetic2":
-			if progress.toggle_cosmetic(CARS[garage_index].id, int(id.right(1))): _save()
+			var car_id: String = CARS[garage_index].id
+			var slot := int(id.right(1))
+			if not garage_livery_stock and slot == garage_livery and progress.equipped_livery(car_id) != slot:
+				if progress.toggle_cosmetic(car_id, slot): _save()
 		"equip":
 			var spec: Resource = CARS[garage_index]
 			var before := progress.credits
@@ -1092,28 +1115,6 @@ func _draw_showroom() -> void:
 	_showroom_section(0)
 	if mode == Mode.TITLE:
 		_draw_home_showcase()
-	elif mode == Mode.GARAGE and garage_tab == GaragePage.MASTERY:
-		_draw_garage_showcase()
-
-func _draw_garage_showcase() -> void:
-	var spec: Resource = CARS[garage_index]
-	var extra: float = screen_layout.extra_y
-	draw_rect(Rect2(0, 0, 720, screen_layout.live_height), Color("11232c"))
-	Art.polygon(self, [Vector2(0, 0), Vector2(720, 0), Vector2(720, 120), Vector2(0, 310)], Color("192f39"))
-	Art.rounded(self, Rect2(28, 190, 664, 184 + extra * 0.4), Color("1b333d"), 18, Color("3b5660"))
-	Art.polygon(self, [Vector2(71, 354 + extra * 0.4), Vector2(649, 354 + extra * 0.4), Vector2(609, 227), Vector2(111, 227)], Color("25434d"))
-	for i in range(1, 7):
-		var x := 90 + i * 77.0
-		draw_line(Vector2(x, 353 + extra * 0.4), Vector2(360 + (x - 360) * 0.8, 230), Color(Art.WHITE, 0.035), 1, true)
-	draw_line(Vector2(75, 355 + extra * 0.4), Vector2(645, 355 + extra * 0.4), Color(spec.accent, 0.5), 3, true)
-	draw_line(Vector2(66, 346 + extra * 0.4), Vector2(100, 244), Color(Art.CYAN, 0.24), 2, true)
-	draw_line(Vector2(654, 346 + extra * 0.4), Vector2(620, 244), Color(Art.CYAN, 0.24), 2, true)
-	_showroom_section(0.2)
-	var center := Vector2(360, 280)
-	for i in range(5, 0, -1):
-		draw_circle(center, 64 + i * 12, Color(spec.accent, 0.012))
-	var motion := clock_time if progress.effects else 0.0
-	_menu_car(center, -0.61 + sin(motion * 0.5) * 0.006, garage_index, Color.WHITE, 2.0, 0.0, motion, false, progress.cosmetics[spec.id])
 
 func _draw_home_showcase() -> void:
 	var motion := clock_time if progress.effects else 0.0
@@ -1363,18 +1364,20 @@ func _capture_previews() -> void:
 	hud.refresh()
 	await _snapshot("29-garage-packages")
 	garage_tab = GaragePage.MASTERY
+	_reset_livery_preview()
 	hud.refresh()
 	await _snapshot("26-mastery-challenges")
 	progress.record_mastery("prototype", {"score": 3600, "takedowns": 7, "clean_exits": 6, "near_misses": 6, "coins": 40, "nitro_takedowns": 2})
-	progress.cosmetics.prototype = [1, 1, 1]
+	progress.toggle_cosmetic("prototype", garage_livery)
 	hud.refresh()
 	await _snapshot("27-mastery-equipped")
 	for i in CARS.size():
 		var id: String = CARS[i].id
 		if id not in progress.owned: progress.owned.append(id)
 		progress.record_mastery(id, {"score": 3600, "takedowns": 7, "clean_exits": 6, "near_misses": 6, "coins": 40, "nitro_takedowns": 2})
-		progress.cosmetics[id] = [1, 1, 1]
 		garage_index = i
+		_reset_livery_preview()
+		if progress.equipped_livery(id) < 0: progress.toggle_cosmetic(id, garage_livery)
 		hud.refresh()
 		await _snapshot("28-" + Progress.CAR_NAMES[i].to_lower() + "-mastery")
 	mode = Mode.TITLE

@@ -1,5 +1,4 @@
 extends RefCounted
-const GarageStats = preload("res://scripts/garage_stats.gd")
 # Wide layouts share the same actions, saves and native controls as portrait.
 const Art = preload("res://scripts/art.gd")
 const UI = preload("res://scripts/ui_style.gd")
@@ -38,21 +37,6 @@ func refresh(h: Control) -> void:
 				slider.size = Vector2(640, 64)
 				slider.set_value_no_signal([g.progress.volume, g.progress.music_volume, g.progress.effects_volume][i] * 100)
 				slider.visible = true
-		g.Mode.GARAGE:
-			h._button("garage_back", Rect2(28, 24, 140, 64), "< BACK")
-			h.carousel.configure(Rect2(28, 412, 664, 132))
-			var spec: Resource = g.CARS[g.garage_index]
-			var owned: bool = spec.id in g.progress.owned
-			var equipped: bool = spec.id == g.progress.selected
-			h._button("equip", Rect2(28, bottom - 194, 664, 76), ("EQUIPPED" if equipped else "EQUIP CAR") if owned else "BUY / " + h.format_score(spec.cost) + " CR", not equipped, equipped or (not owned and g.progress.credits < spec.cost))
-			h._button("play", Rect2(28, bottom - 100, 664, 76), "DRIVE / " + g.progress.CAR_NAMES[g.car_index()], true)
-			h._button("garage_packages", Rect2(right, 110, 326, 64), "PACKAGES")
-			h._button("garage_mastery", Rect2(right + 338, 110, 326, 64), "MASTERY & LOOKS", false, false, true)
-			h.buttons.garage_mastery.add_theme_font_size_override("font_size", 20)
-			for i in 3:
-				var rect := Rect2(right, 198 + i * 170, 664, 150)
-				h._button("cosmetic" + str(i), rect, "", false, not g.progress.mastery_unlocked(spec.id, i))
-				h._clear_button_surface("cosmetic" + str(i))
 		g.Mode.JOBS:
 			h._button("jobs_back", Rect2(28, 24, 140, 64), "< BACK")
 			for i in 3:
@@ -103,8 +87,8 @@ func draw(h: Control) -> void:
 		return
 	h._menu_background(UI.BACKGROUND)
 	var right: float = h.size.x - 692
-	var title: String = {g.Mode.TITLE: "HEATSLIDE", g.Mode.GARAGE: "GARAGE", g.Mode.SETTINGS: "SETTINGS", g.Mode.PAUSED: "PAUSED", g.Mode.JOBS: "DAILY JOBS", g.Mode.OVER: "RUN COMPLETE"}.get(g.mode, "")
-	h._text(title, Vector2(40 if g.mode not in [g.Mode.GARAGE, g.Mode.JOBS] else 198, 78), 48, Art.GOLD if g.mode == g.Mode.TITLE else Art.WHITE, true)
+	var title: String = {g.Mode.TITLE: "HEATSLIDE", g.Mode.SETTINGS: "SETTINGS", g.Mode.PAUSED: "PAUSED", g.Mode.JOBS: "DAILY JOBS", g.Mode.OVER: "RUN COMPLETE"}.get(g.mode, "")
+	h._text(title, Vector2(40 if g.mode != g.Mode.JOBS else 198, 78), 48, Art.GOLD if g.mode == g.Mode.TITLE else Art.WHITE, true)
 	h.draw_line(Vector2(28, 104), Vector2(h.size.x - 28, 104), Color("35515a"), 2)
 	match g.mode:
 		g.Mode.TITLE:
@@ -130,7 +114,6 @@ func draw(h: Control) -> void:
 				var value: float = [g.progress.volume, g.progress.music_volume, g.progress.effects_volume][i]
 				h._text(["MASTER VOLUME", "MUSIC", "EFFECTS"][i], Vector2(right + 12, 260 + i * 124), 25, Art.WHITE, true)
 				h._text("%d%%" % roundi(value * 100), Vector2(right + 530, 260 + i * 124), 25, Art.GOLD, true)
-		g.Mode.GARAGE: garage(h, right)
 		g.Mode.JOBS: jobs(h)
 		g.Mode.OVER:
 			h._text(g.death_reason, Vector2(40, 142), 24, Art.RED, true)
@@ -151,32 +134,6 @@ func panel(h: Control, rect: Rect2) -> void:
 
 func wallet(h: Control, point: Vector2) -> void:
 	h._wallet(Rect2(point - Vector2(18, 40), Vector2(310, 56)), h.game.progress.credits)
-
-func garage(h: Control, right: float) -> void:
-	var g: Node2D = h.game
-	var spec: Resource = g.CARS[g.garage_index]
-	h._text(spec.title, Vector2(28, 154), 38, spec.accent, true)
-	h._text(spec.subtitle, Vector2(28, 190), 23, Art.WHITE)
-	wallet(h, Vector2(right + 300, 64))
-	panel(h, Rect2(28, 214, 664, 184))
-	car(h, Vector2(360, 311), g.garage_index, 2.5)
-	var levels: Array = g.progress.upgrades[spec.id]
-	var stats: Array[int] = GarageStats.ratings(spec, levels)
-	for i in 3:
-		var x := 28 + i * 226
-		panel(h, Rect2(x, 554, 212, 52))
-		h._text(["SPEED", "ACCELERATION", "AGILITY"][i], Vector2(x + 12, 576), 18, Art.WHITE, true)
-		h._text("%d / 100" % stats[i], Vector2(x + 12, 601), 23, spec.accent, true)
-	for i in 3:
-		var rect := Rect2(right, 198 + i * 170, 664, 150)
-		panel(h, rect)
-		var definition: Dictionary = g.progress.Mastery.definition(spec.id, i)
-		h._text(definition.title, rect.position + Vector2(18, 32), 24, Art.WHITE, true)
-		lines(h, g.progress.Mastery.goal_text(spec.id, i, g.progress.mastery_records[spec.id][i], not g.progress.mastery_unlocked(spec.id, i)), rect.position + Vector2(18, 66), 624, 21)
-		var earned: bool = g.progress.mastery_unlocked(spec.id, i)
-		h._text(g.progress.reward_name(spec.id, i), rect.position + Vector2(18, 131), 21, spec.accent, true)
-		h._text(("ORIGINAL" if g.progress.cosmetics[spec.id][i] > 0 else "EQUIP") if earned else "IN PROGRESS", rect.position + Vector2(440, 131), 20, Art.CYAN, true)
-	if g.hint_left > 0: lines(h, g.hint, Vector2(right, h.size.y - 32), 660, 22, Art.GOLD)
 
 func jobs(h: Control) -> void:
 	var g: Node2D = h.game

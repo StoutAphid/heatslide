@@ -1,8 +1,9 @@
 extends RefCounted
-const SCHEMA := 9
+const SCHEMA := 10
 const Environments = preload("res://scripts/environments.gd")
 const Controls = preload("res://scripts/driving_controls.gd")
 const Mastery = preload("res://scripts/mastery.gd")
+const Liveries = preload("res://scripts/liveries.gd")
 const Jobs = preload("res://scripts/jobs.gd")
 const DEFAULT_PATH := "user://heatslide_v1.cfg"
 const MAX_CREDITS := 1000000000000
@@ -14,9 +15,6 @@ const PACKAGE_COSTS := [450, 400, 600]
 const COST_MULTIPLIERS := [1.0, 1.15, 1.3, 1.5, 1.75, 2.0]
 const TRACK_NAMES := ["ENGINE PACKAGE", "DRIFT KIT", "POWER PACKAGE"]
 const TRACK_DESCRIPTIONS := ["+8% top speed / +25% acceleration", "1.8s clean-exit boost (stock: 1.25s)", "3s nitro / 8s magnet (stock: 2s / 6s)"]
-const PAINT_NAMES := ["PETROL", "CHAMPAGNE", "GLACIER", "MIDNIGHT", "PEARL", "TITANIUM"]
-const LIVERY_NAMES := ["OFFSET STRIPES", "SPLIT LIVERY", "STAGE 07 LIVERY", "TORQUE STRIPES", "LONGTAIL LIVERY", "APERTURE LIVERY"]
-const TRIM_NAMES := ["CARBON HOOD", "CARBON ROOF", "NIGHT STAGE ROOF", "CARBON ROOF", "CARBON AERO", "CARBON AERO"]
 const LEGACY_COSTS := [100, 180, 300, 480, 750, 1150, 1750, 2600]
 var save_path := DEFAULT_PATH
 var credits := 0
@@ -122,7 +120,10 @@ func load_save() -> void:
 				mastery_earned[id][i] = (earned is Array and earned.size() > i and bool(earned[i])) or mastery[id][i] >= 1.0
 		var look: Variant = raw_cosmetics.get(id, []) if raw_cosmetics is Dictionary else []
 		if look is Array:
-			for i in mini(look.size(), 3): cosmetics[id][i] = clampi(int(look[i]), 0, 1) if mastery_unlocked(id, i) else 0
+			for slot in Liveries.LEGACY_PRIORITY:
+				if slot < look.size() and int(look[slot]) > 0 and mastery_unlocked(id, slot):
+					cosmetics[id][slot] = 1
+					break
 	selected = str(cfg.get_value("progress", "selected", "hatch"))
 	if selected not in owned: selected = "hatch"
 	upgrade_prompt_seen = bool(cfg.get_value("settings", "upgrade_prompt_seen", false))
@@ -255,8 +256,7 @@ func mastery_unlocked(id: String, index: int) -> bool:
 	return id in owned and id in IDS and index >= 0 and index < 3 and mastery_earned[id][index]
 
 func reward_name(id: String, index: int) -> String:
-	var car := IDS.find(id)
-	return [PAINT_NAMES[car] + " PAINT", LIVERY_NAMES[car], TRIM_NAMES[car]][index]
+	return Liveries.name_for(id, index)
 
 func _clean_stats(stats: Dictionary) -> Dictionary:
 	var result := {}
@@ -279,7 +279,15 @@ func record_mastery(id: String, stats: Dictionary) -> Array[String]:
 
 func toggle_cosmetic(id: String, index: int) -> bool:
 	if not mastery_unlocked(id, index): return false
-	cosmetics[id][index] = 1 - cosmetics[id][index]
+	cosmetics[id] = Liveries.selection(-1 if equipped_livery(id) == index else index)
+	return true
+
+func equipped_livery(id: String) -> int:
+	return Liveries.active_slot(cosmetics.get(id, []))
+
+func restore_stock(id: String) -> bool:
+	if equipped_livery(id) < 0: return false
+	cosmetics[id] = Liveries.selection(-1)
 	return true
 
 func record_jobs(stats: Dictionary, sequences: Array) -> Array[int]:

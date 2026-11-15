@@ -54,6 +54,13 @@ def main():
                     or 'HEATSLIDE-playtest-' in n]
         assert not private, 'Nonshipping data included: ' + str(private)
         assert 'assets/assets/fonts/OFL.txt' in names and 'assets/THIRD_PARTY_NOTICES.md' in names
+        liveries = [f'{car}_{slot}' for car in ('volt', 'vanta', 'rift', 'axis', 'wraith', 'apex')
+                    for slot in range(3)]
+        for livery in liveries:
+            mapping = f'assets/assets/cars/lab/{livery}.svg.import'
+            assert mapping in names, 'Missing Livery Lab sprite: ' + livery
+            targets = re.findall(r'path(?:\.\w+)?="res://([^"]+)"', archive.read(mapping).decode('utf-8'))
+            assert targets and all('assets/' + target in names for target in targets), 'Unresolved livery sprite: ' + livery
         environments = sorted(p.stem for p in (PROJECT / 'environments').glob('*.tres'))
         assert len(environments) == 7, 'Expected the complete seven-environment lineup'
         for theme in environments:
@@ -86,7 +93,7 @@ def main():
               'orientation': orientation, 'configuration_changes': changes,
               'permissions': permissions, 'architectures': architectures, 'arm64_page_alignments': alignments,
               'signature_verification': verified.stdout.strip(), 'qa_or_profile_data': private,
-              'environments': environments,
+              'environments': environments, 'liveries': liveries,
               'debuggable': application.get(ANDROID + 'debuggable') == 'true',
               'playtest_release_guard': 'OS.is_debug_build()' in (PROJECT / 'scripts/playtest_log.gd').read_text(encoding='utf-8')}
     (PROJECT / 'qa/android-build-verification.json').write_text(json.dumps(report, indent=2), encoding='utf-8')

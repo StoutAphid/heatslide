@@ -1,4 +1,5 @@
 extends RefCounted
+const Liveries = preload("res://scripts/liveries.gd")
 const INK := Color("111517")
 const ASPHALT := Color("496169")
 const GOLD := Color("ffd02f")
@@ -12,18 +13,18 @@ const MAX_LOOK_CACHE := 12
 static var look_cache: Dictionary = {}
 
 static func car_texture(model: int, look: Array) -> Texture2D:
+	return livery_texture(model, Liveries.active_slot(look))
+
+static func livery_texture(model: int, slot: int) -> Texture2D:
 	model = clampi(model, 0, PLAYER_CARS.size() - 1)
-	var bits := 0
-	for i in mini(3, look.size()):
-		if int(look[i]) > 0: bits |= 1 << i
-	if bits == 0: return PLAYER_CARS[model]
-	var key := "%s_%d" % [CAR_NAMES[model], bits]
+	if slot < 0 or slot >= Liveries.SLOT_COUNT: return PLAYER_CARS[model]
+	var key := "%s_%d" % [CAR_NAMES[model], slot]
 	if look_cache.has(key):
 		var cached: Texture2D = look_cache[key]
 		look_cache.erase(key)
 		look_cache[key] = cached
 		return cached
-	var texture: Texture2D = load("res://assets/cars/finished/" + key + ".svg")
+	var texture: Texture2D = load("res://assets/cars/lab/" + key + ".svg")
 	if texture == null: return PLAYER_CARS[model]
 	look_cache[key] = texture
 	while look_cache.size() > MAX_LOOK_CACHE: look_cache.erase(look_cache.keys()[0])

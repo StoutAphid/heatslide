@@ -149,7 +149,11 @@ func run_checks() -> void:
 		await game._snapshot("garage-packages-" + str(shape.x) + "x" + str(shape.y))
 		tap_button("garage_back")
 		tap_button("garage_mastery")
-		check(game.garage_tab == Game.GaragePage.MASTERY and game.hud.buttons.cosmetic0.visible and not game.hud.buttons.upgrade0.visible, "Mastery still opens the existing cosmetics screen")
+		check(game.garage_tab == Game.GaragePage.MASTERY and game.hud.buttons.livery0.visible and not game.hud.buttons.upgrade0.visible, "Mastery opens Livery Lab")
+		game.progress.record_mastery("hatch", {"takedowns": 2, "clean_exits": 2, "score": 240})
+		tap_button("livery1")
+		check(game.garage_livery == 1 and game.progress.equipped_livery("hatch") == -1, "Livery Lab previews Burnline without changing the car")
+		await game._snapshot("livery-lab-" + str(shape.x) + "x" + str(shape.y))
 		game.go_back()
 		check(game.garage_tab == Game.GaragePage.OVERVIEW and game.garage_index == 0, "Back from Mastery keeps the current car on the overview")
 		game.progress.upgrade_prompt_seen = false
