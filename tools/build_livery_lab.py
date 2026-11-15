@@ -6,9 +6,24 @@ those graphics in their stock order. The stock file is never overwritten.
 """
 
 from dataclasses import dataclass
+from pathlib import Path
 import xml.etree.ElementTree as ET
 
-from build_car_looks import FACTORY_DECALS, NAMES, NS, ROOT
+ROOT = Path(__file__).resolve().parents[1] / "assets" / "cars"
+NAMES = ("volt", "vanta", "rift", "axis", "wraith", "apex")
+NS = "{http://www.w3.org/2000/svg}"
+ET.register_namespace("", "http://www.w3.org/2000/svg")
+
+# These factory graphics are replaced by each complete livery.
+FACTORY_DECALS = {
+    "volt": ("M48 28 H80 L77 63 H51Z", "M52 30 H56 L58 62 H54Z"),
+    "vanta": ("M56 20 H61 V76 H54Z M67 20 H72 L74 76 H67Z",
+              "M56 152 H61 V177 H55Z M67 152 H72 L73 177 H67Z"),
+    "rift": ("M35 34 H47 L93 63 H75Z", "M43 102 H54 L85 122 H72Z"),
+    "axis": (),
+    "wraith": ("M57 18 H62 V71 H57Z M68 18 H73 V71 H68Z",),
+    "apex": ("M57 20 H71 L76 53 L69 82 H59 L52 53Z",),
+}
 
 
 @dataclass(frozen=True)

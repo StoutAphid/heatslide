@@ -54,6 +54,9 @@ def main():
                     or 'HEATSLIDE-playtest-' in n]
         assert not private, 'Nonshipping data included: ' + str(private)
         assert 'assets/assets/fonts/OFL.txt' in names and 'assets/THIRD_PARTY_NOTICES.md' in names
+        obsolete_car_art = tuple('assets/assets/cars/' + folder + '/'
+                                 for folder in ('finished', 'livery', 'paint', 'trim'))
+        assert not any(name.startswith(obsolete_car_art) for name in names), 'Retired stacked car art included'
         liveries = [f'{car}_{slot}' for car in ('volt', 'vanta', 'rift', 'axis', 'wraith', 'apex')
                     for slot in range(3)]
         for livery in liveries:
