@@ -12,19 +12,18 @@ func check(ok: bool, label: String) -> void:
 	if not ok:
 		failures += 1
 		printerr("FAIL: " + label)
-func close_pass(gap: float) -> int:
+func close_pass(gaps: Array[float]) -> int:
 	var player := Vehicle.new()
 	var chase := Pursuit.new()
-	var enemy := chase.add_enemy(Vector2(gap, 0), Vector2.ZERO, 430)
+	var enemy := chase.add_enemy(Vector2(gaps[0], 0), Vector2.ZERO, 430)
 	enemy.engaged = true
 	enemy.car.velocity = Vector2.ZERO
 	var world := World.new()
 	var rng := RandomNumberGenerator.new()
-	chase.step(0.001, player, world, Vector2.ZERO, rng, 0, false)
-	if not chase.enemies.has(enemy): return 0
-	enemy.car.position = Vector2(120, 0)
 	var count := 0
-	for i in 3:
+	for gap in gaps:
+		if not chase.enemies.has(enemy): break
+		enemy.car.position = Vector2(gap, 0)
 		for event in chase.step(0.001, player, world, Vector2.ZERO, rng, 0, false):
 			if event.kind == "near": count += 1
 	return count
@@ -36,9 +35,11 @@ func touch(point: Vector2, pressed: bool, id := 1, canceled := false) -> void:
 	event.canceled = canceled
 	root.push_input(event, true)
 func run_checks() -> void:
-	check(close_pass(90) == 1, "A slightly wider genuine pass scores once")
-	check(close_pass(100) == 0, "Distant passes stay outside the close-call allowance")
-	check(close_pass(20) == 0, "Actual car contact cannot count as a close call")
+	check(close_pass([90.0, 126.0]) == 1, "Previously valid close calls still score")
+	check(close_pass([102.0, 126.0, 102.0, 126.0]) == 1, "A wider pass counts once against the same pursuer")
+	check(close_pass([106.0, 126.0]) == 0, "Passes just outside the widened band do not score")
+	check(close_pass([102.0, 118.0]) == 0, "A pass has to clear the pursuer before scoring")
+	check(close_pass([102.0, 20.0, 126.0]) == 0, "A pass that ends in car contact cannot score")
 	game = Game.new()
 	game.test_mode = true
 	root.add_child(game)

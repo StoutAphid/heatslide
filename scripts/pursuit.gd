@@ -6,6 +6,9 @@ const Collision = preload("res://scripts/collision.gd")
 const WALL_WRECK_SPEED := 280.0
 const CAR_WRECK_SPEED := 360.0
 const DAMAGE_SPEED := 145.0
+const CLOSE_CALL_MIN_DISTANCE := 48.0
+const CLOSE_CALL_MAX_DISTANCE := 104.0
+const CLOSE_CALL_CLEAR_DISTANCE := 120.0
 var introductory := false
 var view_size := Vector2(720, 1280)
 const MAX_ENEMIES := 8
@@ -253,8 +256,8 @@ func step(delta: float, player: RefCounted, world: RefCounted, camera: Vector2, 
 			dead[enemy.id] = true
 			continue
 		distance = car.position.distance_to(player.position)
-		if distance > 48 and distance < 94: enemy.near = true
-		if enemy.near and not enemy.awarded and distance > 116 and Collision.swept_car_contact(car, player).is_empty():
+		if distance > CLOSE_CALL_MIN_DISTANCE and distance < CLOSE_CALL_MAX_DISTANCE: enemy.near = true
+		if enemy.near and not enemy.awarded and distance > CLOSE_CALL_CLEAR_DISTANCE and Collision.swept_car_contact(car, player).is_empty():
 			enemy.awarded = true
 			events.append({"kind": "near", "pos": car.position})
 		if _player_contact(enemy, player, events):
