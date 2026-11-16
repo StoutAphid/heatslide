@@ -119,7 +119,7 @@ func run_checks() -> void:
 		var last_card: Vector2 = strip.get_global_transform() * Vector2(5 * strip.STRIDE - strip.offset + strip.CARD_WIDTH * 0.5, 48)
 		tap(last_card)
 		check(game.garage_index == 5 and game.progress.selected == "hatch", "Last car is reachable and can be previewed without equipping it")
-		check(game.hud.buttons.equip.visible and game.hud.buttons.equip.disabled and game.hud.buttons.equip.text.contains("9,000 CR"), "Unowned car shows its real price and prevents an unaffordable purchase")
+		check(game.hud.buttons.equip.visible and game.hud.buttons.equip.disabled and game.hud.buttons.equip.text.contains("6,500 CR"), "Apex shows its new price and prevents an unaffordable purchase")
 		await game._snapshot("garage-locked-" + str(shape.x) + "x" + str(shape.y))
 		strip.offset = 0
 		var mouse := InputEventMouseButton.new()

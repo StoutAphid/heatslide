@@ -78,7 +78,8 @@ static func finish(c: CanvasItem, item: Dictionary, r: Rect2, spec: Resource) ->
 		roof(c, r, f, v)
 	elif f in ["basin", "pool"]:
 		var rim: Color = Color("d4c5a2") if f == "basin" else Color("e8d8bb")
-		for i in range(12, int(r.size.x - 12), 24):
+		var end_inset := 12 if f == "basin" else 22
+		for i in range(end_inset, int(r.size.x - end_inset), 24):
 			c.draw_line(r.position + Vector2(i, 4), r.position + Vector2(i, 11), rim.darkened(0.22), 1.5, true)
 			c.draw_line(Vector2(r.position.x + i, r.end.y - 11), Vector2(r.position.x + i, r.end.y - 4), rim.darkened(0.22), 1.5, true)
 		if f == "basin":

@@ -13,6 +13,9 @@ var introductory := false
 var view_size := Vector2(720, 1280)
 const MAX_ENEMIES := 8
 const FIRST_ARRIVAL_DELAY := 2.5
+const FIRST_ARRIVAL_READ_TIME := 0.85
+const FIRST_ARRIVAL_SPEED_SCALE := 0.78
+const FIRST_ARRIVAL_TRAIL_DISTANCE := 135.0
 const REPLACEMENT_DELAY := 0.65
 const CHASE_REFERENCE_SPEED := 430.0
 # Small accuracy controls. 1.0 restores the old reaction/turn response.
@@ -47,15 +50,19 @@ func reset() -> void:
 
 func schedule(world: RefCounted, player: RefCounted, camera: Vector2, rng: RandomNumberGenerator, fast := false, replacement := false) -> void:
 	if enemies.size() >= MAX_ENEMIES: return
+	var first_arrival := serial == 0 and not replacement
 	var viewport := Rect2(camera - view_size * 0.5, view_size).grow(280)
 	for attempt in 40:
 		var side := -1.0 if rng.randf() < 0.5 else 1.0
-		var direction: Vector2 = player.forward().rotated(side * rng.randf_range(0.55, 1.8))
+		var angle := rng.randf_range(1.25, 2.05) if first_arrival else rng.randf_range(0.55, 1.8)
+		var direction: Vector2 = player.forward().rotated(side * angle)
 		if replacement: direction = player.forward().rotated(side * rng.randf_range(0.75, 1.15))
 		elif serial % 5 == 4: direction = -player.forward().rotated(side * 0.5)
 		var point := entry_point(viewport, direction)
 		if world.is_clear(point, 60) and point.distance_to(player.position) > 480:
-			if announce_enemy(point, player, world, fast): return
+			if announce_enemy(point, player, world, fast):
+				enemies.back().first_arrival = first_arrival
+				return
 
 func announce_enemy(point: Vector2, player: RefCounted, world: RefCounted, fast := false, delay := 0.0) -> bool:
 	if not world.is_clear(point, 30): return false
@@ -87,6 +94,9 @@ func spawn_interval(elapsed: float) -> float:
 func pressure(elapsed: float) -> float:
 	return smoothstep(20.0, 170.0, elapsed)
 
+static func opening_relief_at(elapsed: float) -> float:
+	return 1.0 - smoothstep(OPENING_FULL_RELIEF_SECONDS, OPENING_END_SECONDS, elapsed)
+
 func predict_position(player: RefCounted, seconds: float) -> Vector2:
 	# Estimate a curved trajectory from movement already seen, including drifts.
 	# This lets interceptors cut across a circle instead of chasing its tangent.
@@ -111,6 +121,8 @@ func add_enemy(point: Vector2, target: Vector2, speed: float, fast := false) -> 
 	car.heading = (target - point).angle()
 	car.velocity = car.forward() * tune.speed * 0.60
 	var enemy := {"id": serial, "car": car, "base_speed": tune.speed, "target": target, "think": 0.0, "age": 0.0, "fast": fast, "near": false, "awarded": false, "far": 0.0, "route": [], "engaged": false, "armor": 2, "hit_cooldown": 0.0, "contact_cooldown": 0.0, "windup": 0.0, "ram_left": 0.0, "ram_cooldown": 1.0, "ram_target": target, "recover": 0.0, "entry_left": 0.0, "bait_left": 0.0, "knock_left": 0.0, "power_hit_left": 0.0, "escape_left": 0.0, "escape_target": target}
+	enemy.first_arrival = false
+	enemy.arrival_read_left = 0.0
 	enemies.append(enemy)
 	return enemy
 
@@ -142,9 +154,7 @@ func step(delta: float, player: RefCounted, world: RefCounted, camera: Vector2, 
 			else:
 				spawn_left = 0.6
 	# The normal run spawner is disabled in scripted practice lessons.
-	var opening_relief := 0.0
-	if auto_spawn:
-		opening_relief = 1.0 - smoothstep(OPENING_FULL_RELIEF_SECONDS, OPENING_END_SECONDS, elapsed)
+	var opening_relief := opening_relief_at(elapsed) if auto_spawn else 0.0
 	var dead: Dictionary = {}
 	for enemy in enemies:
 		var car: RefCounted = enemy.car
@@ -168,7 +178,11 @@ func step(delta: float, player: RefCounted, world: RefCounted, camera: Vector2, 
 			car.velocity *= exp(-delta * 1.3)
 			if _scenery_contact(enemy, world, events): dead[enemy.id] = true
 			continue
-		if play_area.has_point(car.position): enemy.engaged = true
+		enemy.arrival_read_left = maxf(0.0, enemy.arrival_read_left - delta)
+		if not enemy.engaged and play_area.has_point(car.position):
+			enemy.engaged = true
+			if enemy.first_arrival: enemy.arrival_read_left = FIRST_ARRIVAL_READ_TIME
+		var reading_arrival: bool = enemy.arrival_read_left > 0.0
 		var relief := opening_relief if enemy.engaged else 0.0
 		car.turn_rate *= lerpf(1.0, OPENING_TURN_SCALE, relief)
 		# A crash from a recent close chase counts even after a quick clean dodge.
@@ -194,7 +208,7 @@ func step(delta: float, player: RefCounted, world: RefCounted, camera: Vector2, 
 			enemy.think += relief * OPENING_REACTION_DELAY
 			if player.velocity.length() > 80 and absf(observed_turn) < 0.35:
 				enemy.think = minf(enemy.think, maxf(0.08, distance / (enemy.base_speed * 2)))
-		if enemy.engaged and enemy.escape_left <= 0 and enemy.ram_left <= 0 and enemy.ram_cooldown <= 0 and distance < 360 and distance > 80:
+		if enemy.engaged and not reading_arrival and enemy.escape_left <= 0 and enemy.ram_left <= 0 and enemy.ram_cooldown <= 0 and distance < 360 and distance > 80:
 			var to_player: Vector2 = player.position - car.position
 			var clear_shot := true
 			for obstacle in world.obstacles_near((player.position + car.position) / 2, distance / 2 + 30):
@@ -247,6 +261,9 @@ func step(delta: float, player: RefCounted, world: RefCounted, camera: Vector2, 
 		if enemy.escape_left > 0:
 			aim = enemy.escape_target
 			speed_factor = maxf(speed_factor, 0.8)
+		elif reading_arrival:
+			aim = player.position - player.forward() * FIRST_ARRIVAL_TRAIL_DISTANCE
+			speed_factor = minf(speed_factor, FIRST_ARRIVAL_SPEED_SCALE)
 		var target_speed: float = enemy.base_speed * lerpf(0.99, 1.15, heat) * speed_factor
 		target_speed *= lerpf(1.0, OPENING_SPEED_SCALE, relief)
 		if enemy.windup > 0 and introductory and elapsed < 40: target_speed *= 0.85

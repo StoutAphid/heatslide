@@ -6,7 +6,7 @@ const PROP_SIZES := {"pine": Vector2(150, 156), "rock": Vector2(148, 112), "timb
 		"basin": Vector2(368, 280), "boat_lift": Vector2(118, 200), "winch": Vector2(132, 120), "dock_hut": Vector2(168, 134), "mooring": Vector2(112, 106), "buoy_rack": Vector2(146, 90), "dock_container": Vector2(172, 108),
 		"mesa": Vector2(192, 142), "cactus_bed": Vector2(136, 122), "adobe": Vector2(174, 136), "shade_canopy": Vector2(164, 148), "water_tank": Vector2(120, 120), "ruins": Vector2(180, 94), "desert_rover": Vector2(92, 172),
 		"planter": Vector2(170, 108), "kiosk": Vector2(144, 132), "fountain": Vector2(172, 154), "solar_bay": Vector2(178, 126), "service_car": Vector2(92, 172), "sculpture": Vector2(112, 112), "flower_island": Vector2(154, 140),
-		"pool": Vector2(282, 210), "palm_island": Vector2(166, 154), "cabana": Vector2(162, 136), "parasol": Vector2(130, 130), "resort_cart": Vector2(86, 142), "juice_bar": Vector2(156, 116),
+		"pool": Vector2(282, 210), "palm_island": Vector2(152, 142), "cabana": Vector2(162, 136), "parasol": Vector2(116, 116), "resort_cart": Vector2(86, 142), "juice_bar": Vector2(156, 116),
 		"cherry": Vector2(172, 164), "garden_fountain": Vector2(176, 160), "tea_pavilion": Vector2(172, 148), "bench_island": Vector2(164, 94), "lantern": Vector2(110, 110),
 		"ice_rock": Vector2(180, 144), "snow_pine": Vector2(164, 158), "alpine_hut": Vector2(170, 140), "snowcat": Vector2(112, 180), "ski_rack": Vector2(158, 90), "woodpile": Vector2(172, 108)}
 const CELL := 320.0
@@ -157,7 +157,14 @@ func _candidate(cell: Vector2i) -> Dictionary:
 	if family in ["pine", "rock", "mesa", "ice_rock", "snow_pine"]:
 		for p in [Vector2(0.18, 0.04), Vector2(0.65, 0), Vector2(0.94, 0.21), Vector2(1, 0.62), Vector2(0.76, 0.94), Vector2(0.30, 1), Vector2(0, 0.69), Vector2(0.02, 0.28)]:
 			hull.append(p * size)
-	elif family in ["stump", "mooring", "cactus_bed", "water_tank", "fountain", "sculpture", "flower_island", "palm_island", "parasol", "cherry", "garden_fountain", "lantern"]:
+	elif family == "pool":
+		# The coping follows this footprint, leaving each bevel clear to drive past.
+		hull = PackedVector2Array([Vector2(20, 0), Vector2(size.x - 20, 0), Vector2(size.x, 20),
+			Vector2(size.x, size.y - 20), Vector2(size.x - 20, size.y), Vector2(20, size.y),
+			Vector2(0, size.y - 20), Vector2(0, 20)])
+	elif family == "parasol":
+		for i in 8: hull.append((Vector2.ONE + Vector2.from_angle(i * TAU / 8)) * size * 0.5)
+	elif family in ["stump", "mooring", "cactus_bed", "water_tank", "fountain", "sculpture", "flower_island", "palm_island", "cherry", "garden_fountain", "lantern"]:
 		for i in 12: hull.append((Vector2.ONE + Vector2.from_angle(i * TAU / 12)) * size * 0.5)
 		if family in ["cherry", "palm_island", "cactus_bed", "flower_island"]:
 			var organic := PackedVector2Array()

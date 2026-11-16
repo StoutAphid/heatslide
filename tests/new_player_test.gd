@@ -75,7 +75,8 @@ func run_checks() -> void:
 		var tuned := Stats.ratings(spec, [1, 1, 1])
 		check(tuned[0] > stock[0] and tuned[1] > stock[1] and tuned[2] == stock[2], "Engine numbers reflect actual speed/acceleration without inventing agility")
 		check(tuned.all(func(v): return v > 0 and v <= 100), "Fixed ratings fit the shared scale")
-	check(Game.CARS[2].cost == 3200 and Game.CARS[5].cost == 9000, "Rift retains its entry tier and Apex is an attainable top purchase")
+	check(Game.CARS[1].cost == 2400 and Game.CARS[2].cost == 3200, "Vanta and Rift use the original entry tiers")
+	check(Game.CARS[3].cost == 4000 and Game.CARS[4].cost == 5200 and Game.CARS[5].cost == 6500, "Axis, Wraith and Apex use the lower upper-tier prices")
 	check(Game.World.Environments.definition("glacier_point").unlock_cost == 1700, "Environment pricing stays intact")
 	game.start_run(false)
 	game.pickup = {"kind": "shield", "pos": game.player.position}

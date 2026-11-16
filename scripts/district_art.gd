@@ -183,6 +183,8 @@ static func obstacle(c: CanvasItem, item: Dictionary, offset: Vector2, spec: Res
 	if f == "snow_pine": tint = Color("3e6c70")
 	if f == "palm_island": tint = Color("537d59")
 	if f == "basin": tint = Color("c9d0ba")
+	if f == "pool": tint = Color("d9c29a")
+	if f == "parasol": tint = Color("b67761")
 	var shape := body(c, r, item.get("hull", PackedVector2Array()), tint, f in ["cherry", "palm_island", "cactus_bed", "snow_pine", "flower_island"])
 	match f:
 		"basin", "pool":
@@ -191,7 +193,7 @@ static func obstacle(c: CanvasItem, item: Dictionary, offset: Vector2, spec: Res
 				Readable.harbour(c, r, time, detailed)
 				boat(c, Rect2(r.position + Vector2(24, 26), Vector2(110, r.size.y - 52)), Color("d17f62"))
 			if f == "pool":
-				for x in [r.position.x + 27, r.position.x + 41]: c.draw_line(Vector2(x, r.end.y - 7), Vector2(x, r.end.y - 34), Color("ece6cf"), 3, true)
+				edge(c, shape, Color("fff0cf"), 3)
 		"boat_lift":
 			Art.rounded(c, r.grow(-8), Color("425c66"), 3)
 			for x in [r.position.x + 10, r.end.x - 15]: c.draw_rect(Rect2(x, r.position.y + 12, 5, r.size.y - 24), Color("a5bec0"))
@@ -259,9 +261,10 @@ static func obstacle(c: CanvasItem, item: Dictionary, offset: Vector2, spec: Res
 			if f == "cherry":
 				foliage(c, p, minf(r.size.x, r.size.y) * 0.49, [Color("c88eaa"), Color("d299ac"), Color("c58fae"), Color("d4a3ac")][v], true)
 			elif f == "palm_island":
+				edge(c, shape, Color("e0bd89"), 4)
 				for j in 2:
-					var q := p + Vector2((j - 0.5) * 49, (j - 0.5) * 29)
-					Detail.palm(c, q, j + v * 0.25, 46)
+					var q := p + Vector2((j - 0.5) * 40, (j - 0.5) * 24)
+					Detail.palm(c, q, j + v * 0.25, 34)
 			elif f == "snow_pine": pine(c, p, minf(r.size.x, r.size.y) * 0.45, Color("3c6f72"))
 			else:
 				foliage(c, p - Vector2(22, 0), minf(r.size.x, r.size.y) * 0.31, spec.foliage)
@@ -284,8 +287,9 @@ static func obstacle(c: CanvasItem, item: Dictionary, offset: Vector2, spec: Res
 			poly(c, [p + Vector2(0, -36), p + Vector2(34, 0), p, p + Vector2(-34, 0)], Color("c2adce"))
 			c.draw_line(p + Vector2(-27, 0), p + Vector2(0, -29), Color("8bd3cb"), 3, true)
 		"parasol":
-			for i in 8:
-				poly(c, [p, p + Vector2.from_angle(i * TAU / 8) * r.size * 0.44, p + Vector2.from_angle((i + 1) * TAU / 8) * r.size * 0.44], Color("d49d83") if i % 2 == 0 else Color("e9d8b5"))
+			for i in shape.size():
+				poly(c, [p, shape[i], shape[(i + 1) % shape.size()]], Color("b66857") if i % 2 == 0 else Color("f1dbad"))
+			edge(c, shape, Color("6b4a42"), 2)
 			c.draw_circle(p, 6, Color("f1e7cd"))
 		"bench_island":
 			for i in 4: Art.rounded(c, Rect2(r.position + Vector2(15, 13 + i * 14), Vector2(r.size.x - 30, 9)), Color("b69872"), 2)

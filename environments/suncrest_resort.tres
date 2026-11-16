@@ -14,5 +14,5 @@ families = PackedStringArray("pool", "palm_island", "cabana", "parasol", "resort
 landmarks = PackedStringArray("pool_court", "palm_garden", "cabana_cluster", "sun_terrace", "service_stop", "juice_court")
 landmark_families = PackedStringArray("pool,palm_island,parasol", "palm_island,palm_island,cabana", "cabana,parasol,palm_island", "parasol,pool,parasol", "resort_cart,cabana,palm_island", "juice_bar,parasol,palm_island")
 seed_salt = 11279
-minimum_gap = 230.0
+minimum_gap = 250.0
 unlock_cost = 1500

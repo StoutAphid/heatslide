@@ -1,6 +1,7 @@
 extends RefCounted
 const RADIUS := 20.0
 const SHIELD_DURATION := 8.0
+const IMPACT_PROTECTION_DURATION := 1.25
 const DRIFT_BOOST_DURATION := 1.25
 const DRIFT_BOOST_POWER := 1.30
 var position := Vector2.ZERO
@@ -95,7 +96,7 @@ func take_hit() -> String:
 		invulnerable = 0.5
 		return "shield"
 	health -= 1
-	invulnerable = 1.25
+	invulnerable = IMPACT_PROTECTION_DURATION
 	velocity *= 0.55
 	return "wreck" if health <= 0 else "damage"
 

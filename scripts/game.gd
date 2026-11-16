@@ -20,6 +20,7 @@ const CARS := [preload("res://cars/hatch.tres"), preload("res://cars/coupe.tres"
 const SIZE := Vector2(720, 1280)
 const STEERING_RESPONSE := 1.10
 const LEFT_RIGHT_HINT_DURATION := 3.0
+const OPENING_HIT_PROTECTION := 1.75
 const STICK_RADIUS := 88.0
 const STICK_DEADZONE := 14.0
 const PICKUP_LIFETIME := 6.0
@@ -391,8 +392,9 @@ func _damage(source := "obstacle", family := "") -> String:
 			player.invulnerable = 0.0
 			return "protected"
 	var outcome := player.take_hit()
-	if outcome == "damage" and tutorial < 0 and pursuit.introductory and elapsed < 40:
-		player.invulnerable = 1.75
+	if outcome == "damage" and tutorial < 0:
+		var relief := 1.0 if pursuit.introductory and elapsed < 40.0 else Pursuit.opening_relief_at(elapsed)
+		player.invulnerable = lerpf(Vehicle.IMPACT_PROTECTION_DURATION, OPENING_HIT_PROTECTION, relief)
 	if tutorial < 0: playtest.damage(source, family, outcome, elapsed)
 	if outcome == "damage" or outcome == "wreck":
 		player.drift_boost = 0.0
@@ -1193,6 +1195,9 @@ func _draw_world() -> void:
 		var opacity := smoothstep(0, PICKUP_FADE_TIME, remaining)
 		Art.powerup(self, pickup.pos + offset, pickup.kind, clock_time, opacity, remaining / PICKUP_LIFETIME)
 	for enemy in pursuit.enemies:
+		if enemy.arrival_read_left > 0.0:
+			var front: float = enemy.car.heading
+			draw_arc(enemy.car.position + offset, 47, front - 1.05, front + 1.05, 18, Art.GOLD, 3.5, true)
 		Art.car(self, enemy.car.position + offset, enemy.car.heading, 1 if enemy.fast else 0, Art.RED if enemy.armor == 2 else Art.RED.darkened(0.22), 1.0, enemy.car.steering, clock_time + enemy.id * 0.2, true)
 		if enemy.knock_left > 0: draw_arc(enemy.car.position + offset, 37, 0, TAU, 24, Color(Art.power_color("shockwave"), minf(1, enemy.knock_left / Powerups.SHOCK_KNOCK_TIME)), 2, true)
 	if player.shield > 0.0 or player.nitro > 0:

@@ -37,6 +37,8 @@ func run_checks() -> void:
 				check(caught, "%s built=%s nitro=%s: rear chaser catches straight driver with opening relief in %.1fs" % [spec.id, built, nitro, duration])
 		_test_bait(spec)
 	_test_full_runs()
+	_test_opening_recovery()
+	_test_first_arrival_read_time()
 	print("CHASE REGRESSION: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
 func _test_bait(spec: Resource) -> void:
@@ -91,3 +93,44 @@ func _test_full_runs() -> void:
 			if game.mode == Game.Mode.PLAYING: survived += 1
 		check(survived == 0, "%s: four generated no-input runs wreck before 60s, longest %.1fs" % [spec.id, longest])
 	game.free()
+
+func _test_opening_recovery() -> void:
+	var game := Game.new()
+	game.test_mode = true
+	root.add_child(game)
+	game.set_physics_process(false)
+	game.progress.runs = 5
+	game.start_run(false)
+	game.elapsed = 9.0
+	game.player.invulnerable = 0.0
+	check(game._damage("obstacle", "pool") == "damage" and is_equal_approx(game.player.invulnerable, 1.75), "An early hit gives an experienced player 1.75 seconds to recover")
+	check(game._damage("pursuer") == "protected" and game.player.health == 1, "A follow-up hit during recovery cannot wreck the player")
+	game.start_run(false)
+	game.elapsed = 23.5
+	game.player.invulnerable = 0.0
+	check(game._damage("pursuer") == "damage" and is_equal_approx(game.player.invulnerable, 1.50), "Extra recovery fades with opening relief")
+	game.start_run(false)
+	game.elapsed = 35.0
+	game.player.invulnerable = 0.0
+	check(game._damage("pursuer") == "damage" and is_equal_approx(game.player.invulnerable, 1.25), "Late hits use standard recovery timing")
+	game.free()
+
+func _test_first_arrival_read_time() -> void:
+	var chase := Pursuit.new()
+	var player := Vehicle.new()
+	var world := World.new()
+	var random := RandomNumberGenerator.new()
+	random.seed = 51
+	chase.schedule(world, player, Vector2.ZERO, random)
+	var first := chase.enemies[0]
+	check(first.first_arrival and chase.warnings[0].id == first.id, "The opening warning tracks a real first arrival")
+	first.car.position = Vector2(-210, 0)
+	first.car.heading = 0.0
+	first.car.velocity = Vector2.ZERO
+	first.ram_cooldown = 0.0
+	chase.step(0.01, player, world, Vector2.ZERO, random, 3.0, false)
+	check(first.engaged and is_equal_approx(first.arrival_read_left, 0.85) and first.ram_left == 0.0, "The visible opening escort gets a read window before its first ram")
+	chase.step(0.01, player, world, Vector2.ZERO, random, 3.01, false)
+	check(first.arrival_read_left < 0.85 and first.ram_left == 0.0, "The opening indicator expires with simulation time")
+	chase.schedule(world, player, Vector2.ZERO, random, false, true)
+	check(chase.enemies.size() == 2 and not chase.enemies[1].first_arrival, "Expedited replacements preserve their regular approach")
