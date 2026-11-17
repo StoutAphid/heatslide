@@ -5,6 +5,7 @@ Only the Android tool paths in Godot's editor preferences are configured;
 other preferences are retained and the pre-change file is backed up locally.
 """
 from pathlib import Path
+import argparse
 import json
 import os
 import re
@@ -22,6 +23,14 @@ def run(command, env):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--flavor', choices=('offline', 'preview', 'google-demo'), default='offline')
+    flavor = parser.parse_args().flavor
+    preset, apk = {
+        'offline': ('Android Test', 'HEATSLIDE-test.apk'),
+        'preview': ('Android Commerce Preview', 'HEATSLIDE-commerce-preview.apk'),
+        'google-demo': ('Android Google Demo', 'HEATSLIDE-google-demo.apk'),
+    }[flavor]
     ready = TOOLS / 'ready.json'
     if not ready.exists(): raise SystemExit('Run python tools/setup_android.py first.')
     config = json.loads(ready.read_text(encoding='utf-8'))
@@ -60,13 +69,16 @@ def main():
         backup = TOOLS / 'editor-settings-before-android.tres'
         if not backup.exists(): backup.write_text(original, encoding='utf-8')
         preferences.write_text(settings, encoding='utf-8')
+    if flavor == 'google-demo':
+        environment['GRADLE_USER_HOME'] = str(TOOLS / 'gradle-home')
+        run([os.sys.executable, 'tools/prepare_android_demo.py'], environment)
     (PROJECT / 'exports').mkdir(exist_ok=True)
     run([GODOT, '--headless', '--path', '.', '--script', 'tools/build_android_icons.gd', '--log-file', 'qa/android-icons.log'], environment)
     run([GODOT, '--headless', '--editor', '--path', '.', '--import', '--log-file', 'qa/android-import.log', '--quiet'], environment)
-    run([GODOT, '--headless', '--path', '.', '--export-debug', 'Android Test',
-         'exports/HEATSLIDE-test.apk', '--log-file', 'qa/android-export.log'], environment)
-    run([Path(os.sys.executable), PROJECT / 'tools/verify_android.py'], environment)
-    print('Ready:', PROJECT / 'exports/HEATSLIDE-test.apk')
+    run([GODOT, '--headless', '--path', '.', '--export-debug', preset,
+         f'exports/{apk}', '--log-file', f'qa/android-export-{flavor}.log'], environment)
+    run([os.sys.executable, PROJECT / 'tools/verify_android.py', '--flavor', flavor], environment)
+    print('Ready:', PROJECT / 'exports' / apk)
 
 
 if __name__ == '__main__': main()

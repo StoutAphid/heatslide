@@ -1,5 +1,11 @@
 extends RefCounted
 ## No network, charge, or simulated store success in player-facing builds.
+const CREDIT_PACKS := [
+	{"id": "cr_300", "credits": 300, "usd": "$0.99"},
+	{"id": "cr_800", "credits": 800, "usd": "$2.49"},
+	{"id": "cr_1600", "credits": 1600, "usd": "$4.79"},
+	{"id": "cr_2400", "credits": 2400, "usd": "$6.99"},
+]
 const PRODUCTS := ["remove_ads", "paint_industrial", "paint_trackday"]
 var internal_testing := false
 var testing_success := true
@@ -18,3 +24,26 @@ func purchase(product_id: String, callback: Callable) -> bool:
 
 func restore() -> Array[String]:
 	return entitlements.duplicate() if internal_testing else []
+
+
+var preview_balance := 0
+var confirming := false
+var confirmed_pack := -1
+var preview_message := ""
+
+func begin_preview(index: int) -> void:
+	if confirming or index < 0 or index >= CREDIT_PACKS.size(): return
+	confirmed_pack = index
+	confirming = true
+	preview_message = ""
+
+func finish_preview(approved: bool) -> void:
+	if not confirming: return
+	confirming = false
+	if approved:
+		var credits: int = CREDIT_PACKS[confirmed_pack].credits
+		preview_balance += credits
+		preview_message = "+%s TEST CR" % str(credits)
+	else:
+		preview_message = "Test checkout cancelled"
+	confirmed_pack = -1

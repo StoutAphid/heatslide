@@ -24,7 +24,9 @@ const STICK_RADIUS := 88.0
 const STICK_DEADZONE := 14.0
 const PICKUP_LIFETIME := 6.0
 const PICKUP_FADE_TIME := 1.0
-enum Mode { TITLE, PLAYING, PAUSED, OVER, GARAGE, SETTINGS, JOBS, ENVIRONMENTS }
+const REVIVE_SECONDS := 12.0
+const REVIVE_DECLINE_DELAY := 5.5
+enum Mode { TITLE, PLAYING, PAUSED, OVER, GARAGE, SETTINGS, JOBS, ENVIRONMENTS, REVIVE, SHOP }
 enum GaragePage { PACKAGES, MASTERY, OVERVIEW }
 var mode := Mode.TITLE
 var test_mode := false
@@ -58,6 +60,13 @@ var credited := 0
 var credited_takedowns := 0
 var run_registered := false
 var revived := false
+var commerce_preview := false
+var revive_left := 0.0
+var revive_requested := false
+var revive_resolved: Variant = null
+var run_generation := 0
+var app_suspended := false
+var shop_selection := 0
 var doubled := false
 var death_reason := "WRECKED."
 var garage_index := 0
@@ -123,6 +132,8 @@ func _ready() -> void:
 		rng.randomize()
 	else:
 		rng.seed = 76019
+	commerce_preview = OS.is_debug_build() and OS.has_feature("commerce_preview") and not test_mode
+	if commerce_preview: ads.setup_preview(OS.has_feature("google_demo_ads"))
 	world.reset(1147)
 	sound = Sound.new()
 	add_child(sound)
@@ -146,6 +157,10 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	advance(minf(delta, 1.0 / 30.0))
 
+func _process(delta: float) -> void:
+	if mode == Mode.REVIVE and not app_suspended:
+		advance_revive(delta)
+
 func advance(delta: float) -> void:
 	daily_check_left -= delta
 	if daily_check_left <= 0:
@@ -160,7 +175,7 @@ func advance(delta: float) -> void:
 		_step_effects(delta)
 	shake = move_toward(shake, 0.0, delta * 16.0)
 	sound.set_preferences(progress.sound, progress.volume, progress.music_volume, progress.effects_volume)
-	sound.update(delta, player.velocity.length() / player.speed, player.slip, mode == Mode.PLAYING, player.nitro > 0, mode == Mode.PAUSED)
+	sound.update(delta, player.velocity.length() / player.speed, player.slip, mode == Mode.PLAYING, player.nitro > 0, mode in [Mode.PAUSED, Mode.REVIVE])
 	queue_redraw()
 	hud.queue_redraw()
 
@@ -173,6 +188,10 @@ func car_index() -> int:
 func start_run(practice := false, short_intro := false) -> void:
 	if hud != null: hud.milestone.visible = false
 	_sync_daily_jobs()
+	if not practice: ads.prepare_rewarded()
+	run_generation += 1
+	revive_requested = false
+	revive_resolved = null
 	mode = Mode.PLAYING
 	elapsed = 0.0
 	score = 0.0
@@ -372,7 +391,7 @@ func _damage() -> String:
 		sound.play("damage")
 		show_hint("ONE HIT LEFT. KEEP MOVING.", 2.0)
 		if outcome == "wreck" and tutorial < 0:
-			finish_run()
+			offer_wreck_revive()
 	elif outcome == "shield":
 		_job_event("shield_saves")
 		_burst(player.position, Art.CYAN, 14, 150)
@@ -487,16 +506,49 @@ func _update_pickup(delta: float) -> void:
 				return
 		pickup_left = 1.0
 
+func offer_wreck_revive() -> void:
+	if mode != Mode.PLAYING or tutorial >= 0: return
+	if revived or not ads.available():
+		ads.prepare_rewarded()
+		finish_run()
+		return
+	mode = Mode.REVIVE
+	revive_left = REVIVE_SECONDS
+	revive_requested = false
+	revive_resolved = null
+	hint_left = 0.0
+	_reset_input()
+	sound.play("wreck", -2)
+	hud.refresh()
+
+func advance_revive(delta: float) -> void:
+	if mode != Mode.REVIVE or app_suspended: return
+	if revive_requested:
+		if revive_resolved == null: return
+		if revive_resolved:
+			_resume_after_revive()
+		else:
+			finish_run()
+		return
+	var show_decline := revive_left <= REVIVE_SECONDS - REVIVE_DECLINE_DELAY
+	revive_left = maxf(0.0, revive_left - delta)
+	if revive_left <= 0.0:
+		finish_run()
+	elif not show_decline and revive_left <= REVIVE_SECONDS - REVIVE_DECLINE_DELAY:
+		hud.monetization_ui.show_decline(hud)
+
 func finish_run(reason := "WRECKED.") -> void:
-	if mode != Mode.PLAYING and mode != Mode.PAUSED:
+	if mode not in [Mode.PLAYING, Mode.PAUSED, Mode.REVIVE] or tutorial >= 0:
 		return
-	if tutorial >= 0:
-		return
+	var from_offer := mode == Mode.REVIVE
 	mode = Mode.OVER
+	revive_requested = false
+	revive_resolved = null
+	ads.cancel_simulation()
 	death_reason = reason
 	_reset_input()
 	_settle_result()
-	sound.play("wreck", -2)
+	if not from_offer: sound.play("wreck", -2)
 	hud.refresh()
 	if progress.hub_tour_step < 5: hub_guide.finish()
 	hud.milestone.present()
@@ -556,23 +608,45 @@ func _sync_daily_jobs() -> void:
 	if progress.jobs_dirty: _save()
 
 func reward_revive() -> void:
-	if mode != Mode.OVER or revived:
-		return
-	ads.request_rewarded("revive", session_time, func(granted: bool):
-		if not granted or mode != Mode.OVER or revived:
-			return
-		revived = true
-		environment_rewards.clear()
-		player.health = 1
-		player.invulnerable = 2.0
-		player.position = world.clear_position(rng, player.position, 0, 120)
-		player.velocity = player.forward() * player.speed * 0.6
-		pursuit.enemies.clear()
-		pursuit.warnings.clear()
-		pursuit.spawn_left = 3.0
-		pursuit.replacement_pending = false
-		mode = Mode.PLAYING
-		hud.refresh())
+	# Results-mode entry is retained for the isolated economy test only.
+	if mode != Mode.REVIVE and (not test_mode or mode != Mode.OVER): return
+	if revived or revive_requested: return
+	var origin := mode
+	var generation := run_generation
+	revive_requested = true
+	var accepted := ads.request_rewarded("revive", session_time, func(granted: bool):
+		if generation != run_generation or mode != origin or not revive_requested: return
+		if origin == Mode.OVER:
+			revive_requested = false
+			if granted: _resume_after_revive()
+		else:
+			revive_resolved = granted)
+	if not accepted and mode == Mode.REVIVE:
+		finish_run()
+	elif mode == Mode.REVIVE:
+		hud.refresh()
+	else:
+		revive_requested = false
+
+func _resume_after_revive() -> void:
+	revive_requested = false
+	revive_resolved = null
+	revived = true
+	environment_rewards.clear()
+	player.health = 1
+	player.invulnerable = 2.0
+	player.position = world.clear_position(rng, player.position, 0, 120)
+	player.previous_position = player.position
+	player.velocity = player.forward() * player.speed * 0.6
+	pinned_time = 0.0
+	trail_connected = false
+	pursuit.enemies.clear()
+	pursuit.warnings.clear()
+	pursuit.spawn_left = 3.0
+	pursuit.replacement_pending = false
+	mode = Mode.PLAYING
+	_reset_input()
+	hud.refresh()
 
 func reward_double() -> void:
 	if mode != Mode.OVER or doubled:
@@ -599,8 +673,30 @@ func _reset_livery_preview() -> void:
 	garage_livery_stock = false
 
 func action(id: String) -> void:
+	if mode == Mode.REVIVE:
+		match id:
+			"revive_watch": reward_revive()
+			"revive_close", "revive_decline":
+				if ads.simulation_open(): ads.complete_simulation(false)
+				elif not revive_requested: finish_run()
+			"revive_demo_finish":
+				if ads.simulation_open(): ads.complete_simulation(true)
+		return
 	sound.play("click", -8)
 	match id:
+		"shop":
+			if commerce_preview and mode == Mode.TITLE: mode = Mode.SHOP
+		"shop_back":
+			if mode == Mode.SHOP: mode = Mode.TITLE
+		"shop_pack0", "shop_pack1", "shop_pack2", "shop_pack3":
+			if mode == Mode.SHOP and not store.confirming:
+				shop_selection = int(id.right(1))
+		"shop_checkout":
+			if commerce_preview and mode == Mode.SHOP:
+				store.begin_preview(shop_selection)
+		"shop_confirm", "shop_cancel":
+			if commerce_preview and mode == Mode.SHOP:
+				store.finish_preview(id == "shop_confirm")
 		"play": play()
 		"retry":
 			ads.request_break(progress.runs, session_time, "remove_ads" in store.entitlements)
@@ -837,6 +933,8 @@ func go_back() -> void:
 		Mode.JOBS: action("jobs_back")
 		Mode.ENVIRONMENTS: action("environment_back")
 		Mode.OVER: action("home")
+		Mode.REVIVE: action("revive_close")
+		Mode.SHOP: action("shop_cancel" if store.confirming else "shop_back")
 
 func _move_pointer(point: Vector2, id: int) -> void:
 	if progress.control_mode == Controls.BUTTONS:
@@ -880,20 +978,24 @@ func _notification(what: int) -> void:
 	elif what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED] and not test_mode and not capture_mode:
 		suspend_for_background()
 	elif what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED] and not test_mode and not capture_mode:
+		app_suspended = false
 		if sound != null: sound.set_suspended(false)
 		if hud != null: hud.refresh()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
-		if mode in [Mode.PLAYING, Mode.PAUSED] and tutorial < 0:
+		if mode == Mode.REVIVE:
+			finish_run()
+		elif mode in [Mode.PLAYING, Mode.PAUSED] and tutorial < 0:
 			finish_run("CHASE ENDED.")
 		_save()
 		get_tree().quit()
 
 func suspend_for_background() -> void:
+	app_suspended = true
 	if sound != null: sound.set_suspended(true)
 	if mode == Mode.PLAYING: toggle_pause()
 	_reset_input()
 	if hud != null: hud.cancel_touch()
-	if tutorial < 0 and mode == Mode.PAUSED: _settle_result()
+	if tutorial < 0 and mode in [Mode.PAUSED, Mode.REVIVE]: _settle_result()
 	else: _save()
 
 func _save() -> void:
@@ -994,6 +1096,7 @@ func to_screen(point: Vector2) -> Vector2:
 	return point - camera + view_size / 2
 
 func _draw() -> void:
+	if mode == Mode.SHOP: return
 	draw_rect(Rect2(Vector2.ZERO, view_size), Color("11232c") if mode in [Mode.TITLE, Mode.GARAGE, Mode.SETTINGS, Mode.JOBS, Mode.ENVIRONMENTS] else world.environment.ground)
 	if mode in [Mode.TITLE, Mode.GARAGE, Mode.SETTINGS, Mode.JOBS, Mode.ENVIRONMENTS]:
 		if screen_layout.landscape: return # Wide menus own their showroom drawing.

@@ -1,5 +1,6 @@
 """Inspect the actual signed APK and reject leaked QA/player data."""
 from pathlib import Path
+import argparse
 import hashlib
 import json
 import os
@@ -11,27 +12,53 @@ import zipfile
 
 PROJECT = Path(__file__).resolve().parents[1]
 TOOLS = PROJECT.parent / '.android-tools'
-APK = PROJECT / 'exports/HEATSLIDE-test.apk'
 ANDROID = '{http://schemas.android.com/apk/res/android}'
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--flavor', choices=('offline', 'preview', 'google-demo'), default='offline')
+    flavor = parser.parse_args().flavor
+    apk = PROJECT / 'exports' / {
+        'offline': 'HEATSLIDE-test.apk',
+        'preview': 'HEATSLIDE-commerce-preview.apk',
+        'google-demo': 'HEATSLIDE-google-demo.apk',
+    }[flavor]
+    report_name = 'android' if flavor == 'offline' else 'android-' + flavor
     ready = json.loads((TOOLS / 'ready.json').read_text(encoding='utf-8'))
     sdk, java = Path(ready['sdk']), Path(ready['java'])
     env = dict(os.environ, JAVA_HOME=str(java), ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk))
     build = max((p for p in (sdk / 'build-tools').iterdir() if re.fullmatch(r'\d+\.\d+\.\d+', p.name)),
                 key=lambda p: tuple(map(int, p.name.split('.'))))
     verified = subprocess.run([str(java / 'bin/java.exe'), '-jar', str(build / 'lib/apksigner.jar'),
-                               'verify', '--verbose', str(APK)], capture_output=True, text=True, env=env, check=True)
-    result = subprocess.run([str(sdk / 'cmdline-tools/latest/bin/apkanalyzer.bat'), 'manifest', 'print', str(APK)],
+                               'verify', '--verbose', str(apk)], capture_output=True, text=True, env=env, check=True)
+    result = subprocess.run([str(sdk / 'cmdline-tools/latest/bin/apkanalyzer.bat'), 'manifest', 'print', str(apk)],
                             capture_output=True, text=True, encoding='utf-8', errors='replace', env=env, check=True)
-    (PROJECT / 'qa/android-manifest.xml').write_text(result.stdout, encoding='utf-8')
+    (PROJECT / f'qa/{report_name}-manifest.xml').write_text(result.stdout, encoding='utf-8')
     manifest = ET.fromstring(result.stdout)
     permissions = [node.get(ANDROID + 'name') for node in manifest.findall('uses-permission')]
-    assert not permissions, 'Unexpected Android permissions: ' + str(permissions)
     assert manifest.get('package') == 'com.stoutaphid.heatslide'
     application = manifest.find('application')
-    activity = application.find('activity')
+    metadata = {tag.get(ANDROID + 'name'): tag.get(ANDROID + 'value') for tag in application.findall('meta-data')}
+    app_id = 'com.google.android.gms.ads.APPLICATION_ID'
+    plugin_id = 'org.godotengine.plugin.v2.HeatslideDemoAds'
+    if flavor == 'google-demo':
+        assert metadata.get(app_id) == 'ca-app-pub-3940256099942544~3347511713', 'Only the Google demo app ID is allowed'
+        assert metadata.get(plugin_id) == 'com.godot.game.HeatslideDemoAds', 'Missing demo plugin'
+        assert application.get(ANDROID + 'debuggable') == 'true', 'Google demo APK must be debug-only'
+        allowed_permissions = {
+            'android.permission.INTERNET',
+            'android.permission.ACCESS_NETWORK_STATE',
+            'android.permission.WAKE_LOCK',
+            'com.stoutaphid.heatslide.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION',
+        }
+        assert 'android.permission.INTERNET' in permissions
+        assert set(permissions) <= allowed_permissions, 'Unexpected demo APK permissions: ' + str(permissions)
+    else:
+        assert not permissions, 'Unexpected Android permissions: ' + str(permissions)
+        assert app_id not in metadata and plugin_id not in metadata, 'Ad SDK leaked into offline export'
+    activity = next(node for node in application.findall('activity')
+                    if node.get(ANDROID + 'name', '').endswith('.GodotApp'))
     orientation = activity.get(ANDROID + 'screenOrientation')
     assert orientation in ('13', 'fullUser'), 'Android must allow both orientations and respect the device rotation setting: ' + str(orientation)
     changes = activity.get(ANDROID + 'configChanges', '')
@@ -44,8 +71,16 @@ def main():
     assert handles_rotation, 'Rotation must preserve the running game activity'
     assert application.get(ANDROID + 'allowBackup') == 'false'
     assert application.get(ANDROID + 'isGame') == 'true' and application.get(ANDROID + 'appCategory') == '0'
-    with zipfile.ZipFile(APK) as archive:
+    subprocess.run([str(build / 'zipalign.exe'), '-c', '-P', '16', '4', str(apk)], env=env, check=True)
+    with zipfile.ZipFile(apk) as archive:
         names = archive.namelist()
+        config = archive.read('assets/project.binary')
+        assert (b'commerce_preview' in config) == (flavor != 'offline'), 'Incorrect commerce feature'
+        assert (b'google_demo_ads' in config) == (flavor == 'google-demo'), 'Incorrect demo ad feature'
+        demo_ad_unit = b'ca-app-pub-3940256099942544/5224354917'
+        dex = (name for name in names if name.startswith('classes') and name.endswith('.dex'))
+        has_demo_unit = any(demo_ad_unit in archive.read(name) for name in dex)
+        assert has_demo_unit == (flavor == 'google-demo'), 'Google demo unit belongs only in the demo build'
         prefixes = tuple('assets/' + p + '/' for p in ('qa', 'tests', 'tools', 'export_templates', 'exports'))
         private = [n for n in names if n.startswith(prefixes) or n.endswith('.keystore')
                    or n.endswith(('heatslide_v1.cfg', 'export_credentials.cfg', 'debug-credentials.json'))]
@@ -89,8 +124,8 @@ def main():
             alignments[name] = loads
         architectures = sorted({n.split('/')[1] for n in names if n.startswith('lib/')})
     sdk_info = manifest.find('uses-sdk')
-    digest = hashlib.sha256(APK.read_bytes()).hexdigest()
-    report = {'apk': str(APK), 'bytes': APK.stat().st_size, 'sha256': digest,
+    digest = hashlib.sha256(apk.read_bytes()).hexdigest()
+    report = {'apk': str(apk), 'flavor': flavor, 'bytes': apk.stat().st_size, 'sha256': digest,
               'package': manifest.get('package'), 'version': manifest.get(ANDROID + 'versionName'),
               'version_code': manifest.get(ANDROID + 'versionCode'),
               'minimum_sdk': sdk_info.get(ANDROID + 'minSdkVersion'), 'target_sdk': sdk_info.get(ANDROID + 'targetSdkVersion'),
@@ -99,9 +134,9 @@ def main():
               'signature_verification': verified.stdout.strip(), 'qa_or_profile_data': private,
               'environments': environments, 'liveries': liveries,
               'debuggable': application.get(ANDROID + 'debuggable') == 'true'}
-    (PROJECT / 'qa/android-build-verification.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
-    APK.with_suffix('.apk.sha256').write_text(digest + '  ' + APK.name + '\n', encoding='utf-8')
-    print('APK verified: signed, sensor portrait/landscape rotation, arm64/16 KB compatible, no permissions, QA or player profiles.')
+    (PROJECT / f'qa/{report_name}-build-verification.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
+    apk.with_suffix('.apk.sha256').write_text(digest + '  ' + apk.name + '\n', encoding='utf-8')
+    print(f'{flavor} APK verified: signature, orientation, ARM64 and 16 KB alignment, manifest and private-data exclusions.')
 
 
 if __name__ == '__main__': main()

@@ -2,6 +2,7 @@ extends Control
 const GarageCarousel = preload("res://scripts/garage_carousel.gd")
 const GarageView = preload("res://scripts/garage_view.gd")
 const LiveryLab = preload("res://scripts/livery_lab.gd")
+const MonetizationUI = preload("res://scripts/monetization_ui.gd")
 const MilestonePrompt = preload("res://scripts/milestone_prompt.gd")
 const Typeface = preload("res://scripts/typeface.gd")
 const Art = preload("res://scripts/art.gd")
@@ -10,6 +11,7 @@ const Controls = preload("res://scripts/driving_controls.gd")
 const LandscapeUI = preload("res://scripts/landscape_ui.gd")
 const EnvironmentGallery = preload("res://scripts/environment_gallery.gd")
 var wide_ui := LandscapeUI.new()
+var monetization_ui := MonetizationUI.new()
 var environment_gallery := EnvironmentGallery.new()
 var garage_view := GarageView.new()
 var livery_lab := LiveryLab.new()
@@ -53,6 +55,7 @@ func _ready() -> void:
 	ids.append_array(["garage_back", "garage_prev_car", "garage_next_car"])
 	ids.append_array(["livery_stock", "livery_preview", "livery_restore_stock"])
 	for i in game.CARS.size(): ids.append("car" + str(i))
+	ids.append_array(["revive_watch", "revive_close", "revive_decline", "revive_demo_finish", "shop", "shop_back", "shop_pack0", "shop_pack1", "shop_pack2", "shop_pack3", "shop_checkout", "shop_confirm", "shop_cancel"])
 	ids.append_array(["environments", "environment_back", "environment_equip"])
 	for i in game.World.Environments.PLAYABLE.size(): ids.append("environment" + str(i))
 	for i in game.progress.TRACK_COUNT:
@@ -195,7 +198,7 @@ func cancel_touch() -> void:
 func _apply_screen_layout() -> void:
 	game.refresh_screen_layout()
 	var layout: Dictionary = game.screen_layout
-	var live: bool = game.mode == game.Mode.PLAYING
+	var live: bool = game.mode in [game.Mode.PLAYING, game.Mode.REVIVE]
 	position = layout.live_origin if live else layout.menu_origin
 	scale = Vector2.ONE * layout.scale
 	size = Vector2(layout.live_width, layout.live_height)
@@ -235,6 +238,14 @@ func refresh() -> void:
 	milestone.refresh()
 	for button in buttons.values(): button.visible = false
 	for slider in sliders.values(): slider.visible = false
+	if game.mode == game.Mode.REVIVE:
+		monetization_ui.refresh_revive(self)
+		queue_redraw()
+		return
+	if game.mode == game.Mode.SHOP:
+		monetization_ui.refresh_shop(self)
+		queue_redraw()
+		return
 	if game.mode == game.Mode.ENVIRONMENTS:
 		environment_gallery.refresh(self)
 		queue_redraw()
@@ -252,6 +263,7 @@ func refresh() -> void:
 		return
 	match game.mode:
 		game.Mode.TITLE:
+			if game.commerce_preview: _button("shop", Rect2(408, 32, 126, 48), "SHOP")
 			_button("settings", Rect2(554, 32, 126, 48), "SETTINGS")
 			_button("play", Rect2(40, 958, 640, 88), "START CHASE", true)
 			buttons.play.add_theme_font_size_override("font_size", 30)
@@ -361,6 +373,14 @@ func _wallet(rect: Rect2, value: int, suffix := "CR", label := "", pulse := 0.0)
 func _draw() -> void:
 	if game == null or font == null: return
 	draw_set_transform(Vector2.ZERO)
+	if game.mode == game.Mode.REVIVE:
+		if game.screen_layout.landscape: wide_ui.live(self)
+		else: _live()
+		monetization_ui.draw_revive(self)
+		return
+	if game.mode == game.Mode.SHOP:
+		monetization_ui.draw_shop(self)
+		return
 	if game.mode == game.Mode.ENVIRONMENTS:
 		environment_gallery.draw(self)
 		return

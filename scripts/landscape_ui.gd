@@ -11,6 +11,7 @@ func refresh(h: Control) -> void:
 	var bottom: float = h.size.y
 	match g.mode:
 		g.Mode.TITLE:
+			if g.commerce_preview: h._button("shop", Rect2(right + 96, 28, 274, 68), "SHOP")
 			h._button("settings", Rect2(right + 390, 28, 274, 68), "SETTINGS")
 			h._button("play", Rect2(right, bottom - 338, 664, 88), "START CHASE", true)
 			h._button("garage", Rect2(right, bottom - 230, 664, 80), "GARAGE")
