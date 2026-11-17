@@ -1,11 +1,12 @@
 extends RefCounted
 ## No network, charge, or simulated store success in player-facing builds.
 const CREDIT_PACKS := [
-	{"id": "cr_300", "credits": 300, "usd": "$0.99"},
-	{"id": "cr_800", "credits": 800, "usd": "$2.49"},
-	{"id": "cr_1600", "credits": 1600, "usd": "$4.79"},
-	{"id": "cr_2400", "credits": 2400, "usd": "$6.99"},
+	{"id": "cr_250", "credits": 250, "usd": "$0.99"},
+	{"id": "cr_650", "credits": 650, "usd": "$2.49"},
+	{"id": "cr_1500", "credits": 1500, "usd": "$5.49"},
+	{"id": "cr_3250", "credits": 3250, "usd": "$10.99"},
 ]
+const DAILY_REWARD_CREDITS := 25
 const PRODUCTS := ["remove_ads", "paint_industrial", "paint_trackday"]
 var internal_testing := false
 var testing_success := true

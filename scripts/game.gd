@@ -43,7 +43,6 @@ var hud: Control
 var hub_guide: Control
 var rng := RandomNumberGenerator.new()
 var camera := Vector2.ZERO
-var menu_art_offset := Vector2.ZERO
 var clock_time := 0.0
 var session_time := 0.0
 var elapsed := 0.0
@@ -67,6 +66,9 @@ var revive_resolved: Variant = null
 var run_generation := 0
 var app_suspended := false
 var shop_selection := 0
+var shop_reward_pending := false
+var shop_reward_display := ""
+var shop_reward_poll := 0.0
 var doubled := false
 var death_reason := "WRECKED."
 var garage_index := 0
@@ -158,8 +160,18 @@ func _physics_process(delta: float) -> void:
 	advance(minf(delta, 1.0 / 30.0))
 
 func _process(delta: float) -> void:
-	if mode == Mode.REVIVE and not app_suspended:
+	if app_suspended: return
+	if mode == Mode.REVIVE:
 		advance_revive(delta)
+	elif mode == Mode.SHOP:
+		shop_reward_poll -= delta
+		if shop_reward_poll <= 0.0:
+			shop_reward_poll = 0.5
+			var status := daily_shop_status()
+			if status == "loading": ads.prepare_rewarded()
+			if status != shop_reward_display:
+				shop_reward_display = status
+				if not store.confirming: hud.refresh()
 
 func advance(delta: float) -> void:
 	daily_check_left -= delta
@@ -629,15 +641,29 @@ func reward_revive() -> void:
 		revive_requested = false
 
 func _resume_after_revive() -> void:
+	var body_radius := Vector2(player.body_half_length, player.body_half_width).length()
+	var runway := player.speed * 1.15
+	var pose := world.revive_pose(player.position, player.heading, body_radius, runway)
+	if pose.is_empty():
+		finish_run()
+		return
 	revive_requested = false
 	revive_resolved = null
 	revived = true
 	environment_rewards.clear()
 	player.health = 1
 	player.invulnerable = 2.0
-	player.position = world.clear_position(rng, player.position, 0, 120)
+	player.position = pose.position
 	player.previous_position = player.position
-	player.velocity = player.forward() * player.speed * 0.6
+	player.heading = pose.heading
+	player.previous_heading = player.heading
+	player.motion_ready = false
+	player.velocity = player.forward() * player.speed * (0.6 if pose.runway >= runway else 0.25)
+	player.steering = 0.0
+	player.slip = 0.0
+	world.update(player.position)
+	camera = player.position + player.forward() * 165.0
+	shake = 0.0
 	pinned_time = 0.0
 	trail_connected = false
 	pursuit.enemies.clear()
@@ -672,20 +698,50 @@ func _reset_livery_preview() -> void:
 	garage_livery = 1 if equipped < 0 else equipped
 	garage_livery_stock = false
 
+func daily_shop_status() -> String:
+	if shop_reward_pending: return "showing"
+	if not progress.can_claim_daily_ad(): return "claimed"
+	return "ready" if commerce_preview and ads.available() else "loading"
+
+func _request_shop_reward() -> void:
+	if mode != Mode.SHOP or store.confirming or daily_shop_status() != "ready": return
+	shop_reward_pending = true
+	var accepted := ads.request_rewarded("shop_daily", session_time, func(granted: bool):
+		if not shop_reward_pending: return
+		shop_reward_pending = false
+		if granted and progress.claim_daily_ad(Store.DAILY_REWARD_CREDITS, not test_mode and not capture_mode) > 0:
+			sound.play("reward", -3)
+		shop_reward_display = daily_shop_status()
+		if mode == Mode.SHOP: hud.refresh())
+	if not accepted:
+		shop_reward_pending = false
+		ads.prepare_rewarded()
+	shop_reward_display = daily_shop_status()
+
 func action(id: String) -> void:
 	if mode == Mode.REVIVE:
 		match id:
 			"revive_watch": reward_revive()
-			"revive_close", "revive_decline":
+			"revive_close":
 				if ads.simulation_open(): ads.complete_simulation(false)
-				elif not revive_requested: finish_run()
+			"revive_decline":
+				if not revive_requested and revive_left <= REVIVE_SECONDS - REVIVE_DECLINE_DELAY:
+					finish_run()
 			"revive_demo_finish":
 				if ads.simulation_open(): ads.complete_simulation(true)
+		return
+	if mode == Mode.SHOP and shop_reward_pending:
+		if ads.simulation_open() and id in ["shop_daily_complete", "shop_daily_close"]:
+			ads.complete_simulation(id == "shop_daily_complete")
 		return
 	sound.play("click", -8)
 	match id:
 		"shop":
-			if commerce_preview and mode == Mode.TITLE: mode = Mode.SHOP
+			if commerce_preview and mode == Mode.TITLE:
+				mode = Mode.SHOP
+				ads.prepare_rewarded()
+				shop_reward_display = daily_shop_status()
+		"shop_daily_reward": _request_shop_reward()
 		"shop_back":
 			if mode == Mode.SHOP: mode = Mode.TITLE
 		"shop_pack0", "shop_pack1", "shop_pack2", "shop_pack3":
@@ -933,8 +989,12 @@ func go_back() -> void:
 		Mode.JOBS: action("jobs_back")
 		Mode.ENVIRONMENTS: action("environment_back")
 		Mode.OVER: action("home")
-		Mode.REVIVE: action("revive_close")
-		Mode.SHOP: action("shop_cancel" if store.confirming else "shop_back")
+		Mode.REVIVE:
+			if ads.simulation_open(): action("revive_close")
+			elif not revive_requested: finish_run()
+		Mode.SHOP:
+			if shop_reward_pending: action("shop_daily_close")
+			else: action("shop_cancel" if store.confirming else "shop_back")
 
 func _move_pointer(point: Vector2, id: int) -> void:
 	if progress.control_mode == Controls.BUTTONS:
@@ -1096,70 +1156,12 @@ func to_screen(point: Vector2) -> Vector2:
 	return point - camera + view_size / 2
 
 func _draw() -> void:
-	if mode == Mode.SHOP: return
-	draw_rect(Rect2(Vector2.ZERO, view_size), Color("11232c") if mode in [Mode.TITLE, Mode.GARAGE, Mode.SETTINGS, Mode.JOBS, Mode.ENVIRONMENTS] else world.environment.ground)
-	if mode in [Mode.TITLE, Mode.GARAGE, Mode.SETTINGS, Mode.JOBS, Mode.ENVIRONMENTS]:
-		if screen_layout.landscape: return # Wide menus own their showroom drawing.
-		draw_set_transform(screen_layout.menu_origin, 0, Vector2.ONE * screen_layout.scale)
-		_draw_showroom()
-		draw_set_transform(Vector2.ZERO)
-	else:
-		_draw_world()
-
-func _draw_showroom() -> void:
-	_showroom_section(0)
-	if mode == Mode.TITLE:
-		_draw_home_showcase()
-
-func _draw_home_showcase() -> void:
-	var motion := clock_time if progress.effects else 0.0
-	draw_rect(Rect2(0, 0, 720, screen_layout.live_height), Color("11232c"))
-	_showroom_section(0.5)
-	# A diagonal strip of daylight asphalt frames the equipped car.
-	Art.polygon(self, [Vector2(0, 544), Vector2(720, 354), Vector2(720, 854), Vector2(0, 1044)], Color("24434e"))
-	Art.polygon(self, [Vector2(0, 630), Vector2(720, 440), Vector2(720, 784), Vector2(0, 974)], Color("305a65"))
-	draw_line(Vector2(-20, 565), Vector2(740, 364), Color("5a8588"), 2, true)
-	draw_line(Vector2(-20, 1000), Vector2(740, 799), Color(Art.GOLD, 0.27), 3, true)
-	for i in range(-2, 10):
-		var x := i * 108.0 + fposmod(motion * 13, 108)
-		var y := 880 - x * 0.265
-		draw_line(Vector2(x, y), Vector2(x + 40, y - 11), Color(Art.WHITE, 0.17), 4, true)
-	# One broad sweep of parallel tyre marks tells the chase story without clutter.
-	for side in [-1, 1]:
-		var marks := PackedVector2Array()
-		for i in 37:
-			var t := i / 36.0
-			var a := Vector2(-60, 690)
-			var b := Vector2(65, 1050)
-			var c := Vector2(285, 746)
-			var point := a * (1 - t) * (1 - t) + b * 2 * t * (1 - t) + c * t * t
-			var tangent := ((b - a) * (1 - t) + (c - b) * t).normalized()
-			marks.append(point + tangent.orthogonal() * side * 43)
-		draw_polyline(marks, Color("172e37"), 11, true)
-		draw_polyline(marks, Color("4f7175"), 1, true)
-	# A quiet pool of colour and a larger silhouette make the car the hero.
-	var center := Vector2(390, 626)
-	for i in range(7, 0, -1):
-		draw_circle(center, 93 + i * 16, Color(Art.CYAN, 0.008))
-	_menu_car(Vector2(116, 784), -0.82, 0, Art.RED, 1.40, 0.25, motion, true)
-	_menu_car(center, -0.78 + sin(motion * 0.65) * 0.012, car_index(), Color.WHITE, 4.1, 0.2, motion, false, progress.cosmetics[progress.selected])
-	for i in 3:
-		var point := Vector2(590 + i * 22, 615 - i * 18)
-		draw_line(point, point + Vector2(17, -27), Color(Art.WHITE, 0.22 - i * 0.04), 2, true)
-	# The interface sits on a solid lower apron so the actions stay easy to read.
-	_showroom_section(1)
-	for i in 12:
-		draw_rect(Rect2(0, 820 + i * 38, 720, 38), Color(0.055, 0.105, 0.135, minf(1, 0.18 + i * 0.085)))
-
-func _showroom_section(fraction: float) -> void:
-	menu_art_offset = Vector2(0, screen_layout.extra_y * fraction)
-	draw_set_transform(screen_layout.menu_origin + menu_art_offset * screen_layout.scale, 0, Vector2.ONE * screen_layout.scale)
-
-func _menu_car(point: Vector2, angle: float, model: int, color: Color, car_scale: float, steering: float, time: float, enemy := false, look: Array = []) -> void:
-	var factor: float = screen_layout.scale
-	Art.car(self, screen_layout.menu_origin + (point + menu_art_offset) * factor, angle, model, color, car_scale * factor, steering, time, enemy, false, false, look)
-	# Art.car owns its draw transform; restore the surrounding menu afterwards.
-	draw_set_transform(screen_layout.menu_origin + menu_art_offset * factor, 0, Vector2.ONE * factor)
+	if mode in [Mode.SHOP, Mode.TITLE, Mode.OVER]: return # The HUD draws opaque menus.
+	if mode in [Mode.GARAGE, Mode.SETTINGS, Mode.JOBS, Mode.ENVIRONMENTS]:
+		draw_rect(Rect2(Vector2.ZERO, view_size), Color("11232c"))
+		return
+	draw_rect(Rect2(Vector2.ZERO, view_size), world.environment.ground)
+	_draw_world()
 
 func _draw_world() -> void:
 	var offset := view_size / 2 - camera

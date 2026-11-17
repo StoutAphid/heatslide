@@ -1,5 +1,6 @@
 extends RefCounted
 const Environments = preload("res://scripts/environments.gd")
+const Navigation = preload("res://scripts/navigation.gd")
 ## Staggered, separated scenery: open routes without infinite straight corridors.
 const CHUNK := 1280.0
 const PROP_SIZES := {"pine": Vector2(150, 156), "rock": Vector2(148, 112), "timber": Vector2(180, 108), "shelter": Vector2(174, 136), "forestry": Vector2(86, 168), "stump": Vector2(108, 104), "fallen_log": Vector2(188, 76), "camp_tent": Vector2(142, 132),
@@ -12,6 +13,9 @@ const PROP_SIZES := {"pine": Vector2(150, 156), "rock": Vector2(148, 112), "timb
 const CELL := 320.0
 const MIN_GAP := 220.0
 const LOAD_RADIUS := 2
+const REVIVE_SEARCH_STEP := 64.0
+const REVIVE_SEARCH_RINGS := 12
+const REVIVE_DIRECTIONS := 16
 const SECOND_COIN_GROUP_CHANCE := 0.64
 const COIN_PATTERN_SCALE := 0.6
 const COIN_GROUP_GAP := 320.0
@@ -228,6 +232,39 @@ func clear_position(rng: RandomNumberGenerator, around: Vector2, minimum: float,
 			var point := around + Vector2.from_angle(side * TAU / 16) * ring * 48
 			if is_clear(point, 42): return point
 	return around
+
+func revive_pose(around: Vector2, heading: float, body_radius: float, runway: float) -> Dictionary:
+	update(around)
+	var padding := body_radius + 22.0
+	var solids := _revive_obstacles(around, REVIVE_SEARCH_RINGS * REVIVE_SEARCH_STEP + runway, padding)
+	var pose := _find_revive_pose(around, heading, runway, solids)
+	if pose.is_empty():
+		pose = _find_revive_pose(around, heading, runway * 0.7, solids)
+	if not pose.is_empty(): return pose
+	# Every generated map starts with an open launch apron at world origin.
+	var apron := -offset
+	update(apron)
+	return _find_revive_pose(apron, -PI / 2, 280.0, _revive_obstacles(apron, REVIVE_SEARCH_RINGS * REVIVE_SEARCH_STEP + 280.0, padding))
+
+func _revive_obstacles(around: Vector2, reach: float, padding: float) -> Array[Rect2]:
+	var bounds := Rect2(around - Vector2.ONE * reach, Vector2.ONE * reach * 2.0)
+	var solids: Array[Rect2] = []
+	for obstacle in obstacles_near(around, reach + padding + 1.0):
+		var expanded: Rect2 = obstacle.rect.grow(padding)
+		if expanded.intersects(bounds, true): solids.append(expanded)
+	return solids
+
+func _find_revive_pose(around: Vector2, heading: float, runway: float, solids: Array[Rect2]) -> Dictionary:
+	for ring in REVIVE_SEARCH_RINGS + 1:
+		for side in (1 if ring == 0 else REVIVE_DIRECTIONS):
+			var point := around + Vector2.from_angle(side * TAU / REVIVE_DIRECTIONS) * (ring * REVIVE_SEARCH_STEP)
+			if not Navigation.clear(point, point, solids): continue
+			for direction_index in REVIVE_DIRECTIONS:
+				var turn := ceili(direction_index / 2.0) * TAU / REVIVE_DIRECTIONS
+				var angle := heading - turn if direction_index % 2 == 1 else heading + turn
+				if Navigation.clear(point, point + Vector2.from_angle(angle) * runway, solids):
+					return {"position": point, "heading": wrapf(angle, -PI, PI), "runway": runway}
+	return {}
 
 func collect_coins(point: Vector2, radius := 36.0) -> int:
 	collected_positions.clear()

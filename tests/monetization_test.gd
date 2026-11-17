@@ -70,7 +70,7 @@ func run_checks() -> void:
 		check(game.hud.buttons.shop.visible and visible_controls_fit(), "Shop fits the title and safe area")
 		tap("shop")
 		check(game.mode == Game.Mode.SHOP and visible_controls_fit(), "Four packs fit and are touch-accessible")
-		if i == 1 or i == 2: await game._snapshot("031-shop-" + str(i))
+		if i == 1 or i == 2: await game._snapshot("032-shop-" + str(i))
 		tap("shop_pack3")
 		tap("shop_checkout")
 		check(game.store.confirming and visible_controls_fit(), "TEST checkout confirmation fits in every orientation")
@@ -80,7 +80,7 @@ func run_checks() -> void:
 		tap("shop_checkout")
 		tap("shop_confirm")
 		game.action("shop_confirm")
-		check(game.store.preview_balance == old_balance + 2400 and game.progress.credits == real_wallet, "Confirmation grants one pack to the test balance only")
+		check(game.store.preview_balance == old_balance + 3250 and game.progress.credits == real_wallet, "Confirmation grants one pack to the test balance only")
 		tap("shop_back")
 
 		game.start_run()
@@ -88,10 +88,12 @@ func run_checks() -> void:
 		wreck()
 		check(game.mode == Game.Mode.REVIVE and visible_controls_fit() and game.progress.runs == run_count, "Fatal damage shows the timed prompt before Results")
 		game.advance_revive(5.49)
-		check(not game.hud.buttons.revive_decline.visible and game.hud.buttons.revive_close.visible, "Close is immediate while No thanks has a delay")
+		game.action("revive_decline")
+		check(game.mode == Game.Mode.REVIVE, "The delayed decline cannot be dispatched early")
+		check(not game.hud.buttons.revive_decline.visible and not game.hud.buttons.revive_close.visible, "Only Watch Ad is visible before the No Thanks delay")
 		game.advance_revive(0.02)
 		check(game.hud.buttons.revive_decline.visible and visible_controls_fit(), "No thanks appears below the floating card after 5.5s")
-		if i == 1 or i == 2: await game._snapshot("031-revive-" + str(i))
+		if i == 1 or i == 2: await game._snapshot("032-revive-" + str(i))
 		tap("revive_decline")
 		check(game.mode == Game.Mode.OVER and game.progress.runs == run_count + 1, "Decline settles exactly one result")
 		game.action("home")
@@ -137,6 +139,35 @@ func run_checks() -> void:
 	game.start_run()
 	game.finish_run("CHASE ENDED.")
 	check(game.mode == Game.Mode.OVER, "Voluntarily ending a run skips the offer")
+	game.action("home")
+	tap("shop")
+	var before_reward: int = game.progress.credits
+	var before_preview: int = game.store.preview_balance
+	var today: int = game.progress.current_jobs_day()
+	check(game.daily_shop_status() == "ready" and game.hud.buttons.shop_daily_reward.visible, "The shop offers the optional daily credit ad")
+	tap("shop_daily_reward")
+	check(game.shop_reward_pending and game.ads.simulation_open(), "Daily ad enters one modal after an explicit tap")
+	check(visible_controls_fit() and game.hud.buttons.shop_daily_close.visible and game.hud.buttons.shop_daily_complete.visible, "Demo controls fit the current safe area")
+	tap("shop_daily_close")
+	check(game.daily_shop_status() == "ready" and game.progress.credits == before_reward, "Closing an ad without earning leaves the daily reward eligible")
+	tap("shop_daily_reward")
+	tap("shop_daily_complete")
+	game.action("shop_daily_complete")
+	game.action("shop_daily_reward")
+	check(game.daily_shop_status() == "claimed" and game.progress.credits == before_reward + 25 and game.store.preview_balance == before_preview, "The completed ad credits the earned wallet once")
+	var fixture_path := "res://qa/032-daily-ad-fixture.cfg"
+	game.progress.save_path = fixture_path
+	check(game.progress.save() == OK, "Fixture saves the wallet and claim date together")
+	var loaded := Game.Progress.new()
+	loaded.save_path = fixture_path
+	loaded.jobs_today_override = today
+	loaded.load_save()
+	check(loaded.credits == before_reward + 25 and not loaded.can_claim_daily_ad(), "The claim and wallet survive restart")
+	loaded.jobs_today_override = today - 1
+	check(not loaded.can_claim_daily_ad(), "Rolling the local clock back cannot repeat a claim")
+	loaded.jobs_today_override = today + 1
+	check(loaded.can_claim_daily_ad() and loaded.claim_daily_ad(25, false) == 25, "The next local date enables one new reward")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(fixture_path))
 	game.free()
 	print("MONETIZATION PREVIEW: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

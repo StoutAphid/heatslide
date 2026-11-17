@@ -1,5 +1,6 @@
 extends Control
 const GarageCarousel = preload("res://scripts/garage_carousel.gd")
+const ChaseMenus = preload("res://scripts/chase_menus.gd")
 const GarageView = preload("res://scripts/garage_view.gd")
 const LiveryLab = preload("res://scripts/livery_lab.gd")
 const MonetizationUI = preload("res://scripts/monetization_ui.gd")
@@ -14,6 +15,7 @@ var wide_ui := LandscapeUI.new()
 var monetization_ui := MonetizationUI.new()
 var environment_gallery := EnvironmentGallery.new()
 var garage_view := GarageView.new()
+var chase_menus := ChaseMenus.new()
 var livery_lab := LiveryLab.new()
 const WHITE := Art.WHITE
 const DIM := UI.MUTED
@@ -35,7 +37,7 @@ var live_extra_y := 0.0
 var menu_group_anchor := -1.0
 
 func _shift(anchor: float) -> float:
-	if game.screen_layout.landscape or game.mode == game.Mode.GARAGE: return 0.0
+	if game.screen_layout.landscape or game.mode in [game.Mode.GARAGE, game.Mode.TITLE, game.Mode.OVER]: return 0.0
 	return game.ScreenLayout.menu_shift(game.Mode.keys()[game.mode], anchor, live_extra_y)
 
 func _section(anchor: float) -> void:
@@ -55,7 +57,7 @@ func _ready() -> void:
 	ids.append_array(["garage_back", "garage_prev_car", "garage_next_car"])
 	ids.append_array(["livery_stock", "livery_preview", "livery_restore_stock"])
 	for i in game.CARS.size(): ids.append("car" + str(i))
-	ids.append_array(["revive_watch", "revive_close", "revive_decline", "revive_demo_finish", "shop", "shop_back", "shop_pack0", "shop_pack1", "shop_pack2", "shop_pack3", "shop_checkout", "shop_confirm", "shop_cancel"])
+	ids.append_array(["revive_watch", "revive_close", "revive_decline", "revive_demo_finish", "shop", "shop_back", "shop_pack0", "shop_pack1", "shop_pack2", "shop_pack3", "shop_checkout", "shop_confirm", "shop_cancel", "shop_daily_reward", "shop_daily_complete", "shop_daily_close"])
 	ids.append_array(["environments", "environment_back", "environment_equip"])
 	for i in game.World.Environments.PLAYABLE.size(): ids.append("environment" + str(i))
 	for i in game.progress.TRACK_COUNT:
@@ -223,6 +225,7 @@ func _button(id: String, rect: Rect2, text: String, primary := false, disabled :
 	button.add_theme_color_override("font_color", INK if primary else WHITE)
 	button.add_theme_color_override("font_hover_color", INK if primary else WHITE)
 	button.add_theme_color_override("font_pressed_color", INK if primary else WHITE)
+	button.add_theme_color_override("font_focus_color", INK if primary else WHITE)
 	button.add_theme_color_override("font_disabled_color", UI.MUTED.darkened(0.2))
 	button.add_theme_font_size_override("font_size", 19 if rect.size.y < 60 else 25)
 	# Reused buttons must shed their previous label/font minimum before sizing.
@@ -256,20 +259,17 @@ func refresh() -> void:
 		if game.hub_guide != null: game.hub_guide.refresh()
 		queue_redraw()
 		return
+	if game.mode in [game.Mode.TITLE, game.Mode.OVER]:
+		chase_menus.refresh(self)
+		if game.hub_guide != null: game.hub_guide.refresh()
+		queue_redraw()
+		return
 	if game.screen_layout.landscape:
 		wide_ui.refresh(self)
 		if game.hub_guide != null: game.hub_guide.refresh()
 		queue_redraw()
 		return
 	match game.mode:
-		game.Mode.TITLE:
-			if game.commerce_preview: _button("shop", Rect2(408, 32, 126, 48), "SHOP")
-			_button("settings", Rect2(554, 32, 126, 48), "SETTINGS")
-			_button("play", Rect2(40, 958, 640, 88), "START CHASE", true)
-			buttons.play.add_theme_font_size_override("font_size", 30)
-			_button("garage", Rect2(40, 1063, 640, 70), "GARAGE")
-			_button("jobs", Rect2(40, 1146, 310, 56), "DAILY JOBS")
-			_button("environments", Rect2(370, 1146, 310, 56), "ENVIRONMENTS")
 		game.Mode.PLAYING:
 			_button("pause", Rect2(630, 36, 58, 60), "II")
 			if game.tutorial >= 0:
@@ -294,12 +294,6 @@ func refresh() -> void:
 			_control_choices(314)
 			_settings_controls(510)
 			_button("settings_back", Rect2(56, 1140, 608, 76), "DONE", true)
-		game.Mode.OVER:
-			var ready: int = game.progress.ready_job_credits()
-			_button("jobs", Rect2(40, 112, 640, 56), "CLAIM DAILY JOBS / +%d CR" % ready if ready > 0 else "DAILY JOBS / VIEW PROGRESS", ready > 0)
-			_button("retry", Rect2(40, 966, 640, 80), "ONE MORE RUN", true)
-			_button("garage", Rect2(40, 1060, 640, 64), "GARAGE")
-			_button("home", Rect2(248, 1151, 224, 48), "BACK TO TITLE")
 		game.Mode.JOBS:
 			_button("jobs_back", Rect2(28, 28, 104, 48), "< BACK")
 			for i in 3:
@@ -388,40 +382,19 @@ func _draw() -> void:
 		if game.garage_tab == game.GaragePage.MASTERY: livery_lab.draw(self)
 		else: garage_view.draw(self)
 		return
+	if game.mode in [game.Mode.TITLE, game.Mode.OVER]:
+		chase_menus.draw(self)
+		return
 	if game.screen_layout.landscape:
 		wide_ui.draw(self)
 		draw_set_transform(Vector2.ZERO)
 		return
 	match game.mode:
-		game.Mode.TITLE: _title()
 		game.Mode.PLAYING: _live()
 		game.Mode.PAUSED: _pause()
-		game.Mode.OVER: _results()
 		game.Mode.SETTINGS: _settings()
 		game.Mode.JOBS: _jobs()
 	draw_set_transform(Vector2.ZERO)
-
-func _title() -> void:
-	for i in 3:
-		var x := 41 + i * 15
-		Art.polygon(self, [Vector2(x + 10, 42), Vector2(x + 18, 42), Vector2(x + 7, 66), Vector2(x - 1, 66)], GOLD if i == 0 else Color(WHITE, 0.35))
-	_text("HEAT", Vector2(35, 218), 119, WHITE, true)
-	_text("SLIDE", Vector2(35, 329), 119, GOLD, true)
-	_text("DRIFT. BAIT. ESCAPE.", Vector2(43, 373), 21, Color("b5c9c8"), true)
-	_text(game.World.Environments.definition(game.progress.selected_environment).title.to_upper(), Vector2(43, 406), 18, Art.CYAN, true)
-	var spec: Resource = game.CARS[game.car_index()]
-	_section(760)
-	_text("YOUR RIDE", Vector2(480, 760), 13, Color("b7c9c8"), true, 200, HORIZONTAL_ALIGNMENT_RIGHT)
-	_text(game.progress.CAR_NAMES[game.car_index()], Vector2(480, 795), 30, spec.accent, true, 200, HORIZONTAL_ALIGNMENT_RIGHT)
-	for i in 2:
-		_section(850)
-		var x := 40 + i * 329
-		Art.rounded(self, Rect2(x, 850, 311, 84), UI.PANEL, 12, Color("3a555e"))
-	_text("PERSONAL BEST", Vector2(58, 876), 13, Color("a3bdbf"), true)
-	_text(format_score(game.progress.best), Vector2(56, 915), 31, WHITE, true)
-	_wallet(Rect2(369, 850, 311, 84), game.progress.credits, "CR", "WALLET")
-	var control_hint := "HOLD LEFT / RIGHT" if game.progress.control_mode == Controls.BUTTONS else ("FIXED STICK" if game.progress.control_mode == Controls.FIXED else "DRAG TO STEER")
-	_center(control_hint + "  /  AUTO ACCELERATION", 1250, 15, Color("8fa9af"))
 
 func _live() -> void:
 	var left := -position.x / scale.x
@@ -734,39 +707,6 @@ func _settings() -> void:
 	_text("CONTROLS & SOUND", Vector2(56, 314), 17, Art.CYAN, true)
 	_control_labels(314, false)
 	_settings_labels(510)
-
-func _results() -> void:
-	_menu_background(Color(UI.BACKGROUND, 0.96))
-	_rule(96)
-	if game.environment_rewards.is_empty(): _text("END OF THE GETAWAY", Vector2(40, 219), 15, Art.RED, true)
-	_text(game.death_reason, Vector2(34, 298), 65, WHITE, true)
-	_section(382)
-	_text("RUN SCORE", Vector2(42, 382), 14, DIM, true)
-	_text(format_score(int(game.score)), Vector2(34, 480), 102 if game.score < 1000000 else 75, WHITE, true)
-	_text("PERSONAL BEST / " + format_score(game.progress.best), Vector2(42, 536), 27, GOLD, true)
-	_rule(563)
-	_section(609)
-	_text("TAKEDOWNS", Vector2(42, 609), 14, DIM, true)
-	_text(str(game.takedowns), Vector2(42, 659), 38, WHITE, true)
-	_text("CLOSE CALLS", Vector2(275, 609), 14, DIM, true)
-	_text(str(game.near_misses), Vector2(275, 659), 38, WHITE, true)
-	_text("TIME", Vector2(520, 609), 14, DIM, true)
-	_text(str(int(game.elapsed)) + "s", Vector2(520, 659), 38, WHITE, true)
-	_rule(693)
-	_section(740)
-	_text("BANKED", Vector2(42, 740), 14, GOLD, true)
-	_text("+" + str(game.result_credits) + " CR", Vector2(38, 805), 53, GOLD, true)
-	if not game.ads.available():
-		_wallet(Rect2(40, 830, 310, 66), game.progress.credits, "CR", "WALLET")
-		_wallet(Rect2(370, 830, 310, 66), game.tokens, "", "RUN COINS")
-	if not game.mastery_rewards.is_empty():
-		var reward_text: String = "NEW LOOK / " + game.mastery_rewards[0] if game.mastery_rewards.size() == 1 else "%d NEW LOOKS / EQUIP IN GARAGE" % game.mastery_rewards.size()
-		Art.rounded(self, Rect2(40, 906, 640, 40), UI.PANEL, 8, Color("477078"))
-		_text(reward_text, Vector2(54, 932), 17, Art.CYAN, true)
-	if not game.environment_rewards.is_empty():
-		_section(0)
-		Art.rounded(self, Rect2(40, 180, 640, 48), UI.PANEL, 8, Color("6cc8c4"))
-		_text("ENVIRONMENT UNLOCKED / " + game.environment_rewards[0].to_upper(), Vector2(54, 211), 21, Art.CYAN, true)
 
 func _jobs() -> void:
 	_menu_background(UI.BACKGROUND)

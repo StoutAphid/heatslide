@@ -46,6 +46,7 @@ var music_volume := 0.55
 var effects_volume := 1.0
 var jobs: Array = Jobs.clean([])
 var jobs_day := -1
+var daily_ad_claim_day := -1
 var jobs_today_override := -1 # Internal fixtures only; never saved or exposed in UI.
 var jobs_dirty := false
 var startup_job_credits := 0 # Transient receipt for offline rollover; not player-save data.
@@ -64,9 +65,11 @@ func _reset_builds() -> void:
 
 func load_save() -> void:
 	startup_job_credits = 0
+	daily_ad_claim_day = -1
 	var cfg := ConfigFile.new()
 	if cfg.load(save_path) != OK: return
 	credits = clampi(int(cfg.get_value("progress", "credits", 0)), 0, MAX_CREDITS)
+	daily_ad_claim_day = maxi(-1, int(cfg.get_value("commerce", "daily_ad_claim_day", -1)))
 	best = clampi(int(cfg.get_value("progress", "best", 0)), 0, 100000000)
 	runs = maxi(0, int(cfg.get_value("progress", "runs", 0)))
 	total_takedowns = maxi(0, int(cfg.get_value("progress", "takedowns", 0)))
@@ -187,11 +190,31 @@ func save() -> Error:
 	cfg.set_value("settings", "effects_volume", effects_volume)
 	cfg.set_value("jobs", "slots", jobs)
 	cfg.set_value("jobs", "day", jobs_day)
+	if daily_ad_claim_day >= 0: cfg.set_value("commerce", "daily_ad_claim_day", daily_ad_claim_day)
 	var err := cfg.save(save_path + ".tmp")
 	if err != OK: return err
 	var replaced := DirAccess.rename_absolute(ProjectSettings.globalize_path(save_path + ".tmp"), ProjectSettings.globalize_path(save_path))
 	if replaced == OK: jobs_dirty = false
 	return replaced
+
+func can_claim_daily_ad() -> bool:
+	return current_jobs_day() > daily_ad_claim_day
+
+func claim_daily_ad(amount: int, persist := true) -> int:
+	var day := current_jobs_day()
+	if day <= daily_ad_claim_day or amount <= 0: return 0
+	var previous_day := daily_ad_claim_day
+	var previous_credits := credits
+	daily_ad_claim_day = day
+	credits = mini(MAX_CREDITS, credits + amount)
+	if persist:
+		var error := save()
+		if error != OK:
+			daily_ad_claim_day = previous_day
+			credits = previous_credits
+			push_warning("Daily ad reward could not be saved: " + error_string(error))
+			return 0
+	return credits - previous_credits
 
 func refresh_environments() -> bool:
 	var changed := false

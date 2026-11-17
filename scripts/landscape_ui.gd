@@ -10,13 +10,6 @@ func refresh(h: Control) -> void:
 	var right: float = h.size.x - 692
 	var bottom: float = h.size.y
 	match g.mode:
-		g.Mode.TITLE:
-			if g.commerce_preview: h._button("shop", Rect2(right + 96, 28, 274, 68), "SHOP")
-			h._button("settings", Rect2(right + 390, 28, 274, 68), "SETTINGS")
-			h._button("play", Rect2(right, bottom - 338, 664, 88), "START CHASE", true)
-			h._button("garage", Rect2(right, bottom - 230, 664, 80), "GARAGE")
-			h._button("jobs", Rect2(right, bottom - 130, 320, 72), "DAILY JOBS")
-			h._button("environments", Rect2(right + 340, bottom - 130, 324, 72), "ENVIRONMENTS")
 		g.Mode.SETTINGS, g.Mode.PAUSED:
 			var paused: bool = g.mode == g.Mode.PAUSED
 			var top := 395.0 if paused else 190.0
@@ -44,11 +37,6 @@ func refresh(h: Control) -> void:
 				var ready: bool = g.progress.Jobs.complete(i, state) and not state.claimed
 				h._button("claim" + str(i), Rect2(rect.position + Vector2(20, rect.size.y - 92), Vector2(rect.size.x - 40, 72)), "CLAIMED" if state.claimed else ("CLAIM" if ready else "IN PROGRESS"), ready, not ready)
 			h._button("play", Rect2(h.size.x - 492, bottom - 112, 464, 80), "START CHASE", true)
-		g.Mode.OVER:
-			h._button("jobs", Rect2(right, 128, 664, 80), "DAILY JOBS", g.progress.ready_job_credits() > 0)
-			h._button("retry", Rect2(right, bottom - 338, 664, 88), "ONE MORE RUN", true)
-			h._button("garage", Rect2(right, bottom - 230, 664, 80), "GARAGE")
-			h._button("home", Rect2(right, bottom - 130, 664, 72), "BACK TO TITLE")
 		g.Mode.PLAYING:
 			h._button("pause", Rect2(h.size.x - 90, 16, 62, 62), "II")
 			if g.tutorial >= 0:
@@ -71,11 +59,6 @@ func job_rect(h: Control, i: int) -> Rect2:
 func lines(h: Control, text: String, point: Vector2, width: float, pixels := 24, tint := Art.WHITE) -> void:
 	h.draw_multiline_string(h.font, point, text, HORIZONTAL_ALIGNMENT_LEFT, width, pixels, 3, tint)
 
-func car(h: Control, point: Vector2, index: int, factor: float) -> void:
-	var g: Node2D = h.game
-	Art.car(h, point, -0.65, index, Color.WHITE, factor, 0.12, g.clock_time if g.progress.effects else 0, false, false, false, g.progress.cosmetics[g.CARS[index].id])
-	h.draw_set_transform(Vector2.ZERO)
-
 func draw(h: Control) -> void:
 	var g: Node2D = h.game
 	if g.mode == g.Mode.PLAYING:
@@ -83,23 +66,10 @@ func draw(h: Control) -> void:
 		return
 	h._menu_background(UI.BACKGROUND)
 	var right: float = h.size.x - 692
-	var title: String = {g.Mode.TITLE: "HEATSLIDE", g.Mode.SETTINGS: "SETTINGS", g.Mode.PAUSED: "PAUSED", g.Mode.JOBS: "DAILY JOBS", g.Mode.OVER: "RUN COMPLETE"}.get(g.mode, "")
-	h._text(title, Vector2(40 if g.mode != g.Mode.JOBS else 198, 78), 48, Art.GOLD if g.mode == g.Mode.TITLE else Art.WHITE, true)
+	var title: String = {g.Mode.SETTINGS: "SETTINGS", g.Mode.PAUSED: "PAUSED", g.Mode.JOBS: "DAILY JOBS"}.get(g.mode, "")
+	h._text(title, Vector2(40 if g.mode != g.Mode.JOBS else 198, 78), 48, Art.WHITE, true)
 	h.draw_line(Vector2(28, 104), Vector2(h.size.x - 28, 104), Color("35515a"), 2)
 	match g.mode:
-		g.Mode.TITLE:
-			h._text("DRIFT. BAIT. ESCAPE.", Vector2(40, 166), 27, Art.CYAN, true)
-			h._text(g.World.Environments.definition(g.progress.selected_environment).title.to_upper(), Vector2(40, 209), 23, Art.WHITE, true)
-			Art.polygon(h, [Vector2(0, 340), Vector2(710, 220), Vector2(710, 650), Vector2(0, 770)], Color("2c515c"))
-			for i in 7: h.draw_line(Vector2(i * 110, 640 - i * 20), Vector2(i * 110 + 46, 631 - i * 20), Color(Art.WHITE, 0.25), 4, true)
-			car(h, Vector2(360, 443), g.car_index(), 4.0)
-			h._text(g.progress.CAR_NAMES[g.car_index()], Vector2(40, h.size.y - 70), 36, Art.WHITE, true)
-			var control_hint := "HOLD LEFT / RIGHT" if g.progress.control_mode == Controls.BUTTONS else ("FIXED STICK" if g.progress.control_mode == Controls.FIXED else "DRAG TO STEER")
-			h._text(control_hint + " / AUTO ACCELERATION", Vector2(40, h.size.y - 30), 21, Art.CYAN)
-			panel(h, Rect2(right, 170, 664, 230))
-			h._text("PERSONAL BEST", Vector2(right + 24, 210), 22, Art.CYAN, true)
-			h._text(h.format_score(g.progress.best), Vector2(right + 24, 274), 52, Art.WHITE, true)
-			wallet(h, Vector2(right + 32, 350))
 		g.Mode.SETTINGS, g.Mode.PAUSED:
 			var paused: bool = g.mode == g.Mode.PAUSED
 			h._text("CONTROLS & SOUND", Vector2(40, 156 if not paused else 376), 25, Art.CYAN, true)
@@ -110,19 +80,6 @@ func draw(h: Control) -> void:
 				h._text(["MASTER VOLUME", "MUSIC", "EFFECTS"][i], Vector2(right + 12, 260 + i * 124), 25, Art.WHITE, true)
 				h._text("%d%%" % roundi(value * 100), Vector2(right + 530, 260 + i * 124), 25, Art.GOLD, true)
 		g.Mode.JOBS: jobs(h)
-		g.Mode.OVER:
-			h._text(g.death_reason, Vector2(40, 142), 24, Art.RED, true)
-			h._text("RUN SCORE", Vector2(40, 190), 24, Art.CYAN, true)
-			h._text(h.format_score(int(g.score)), Vector2(36, 302), 98, Art.WHITE, true)
-			h._text("BEST / " + h.format_score(g.progress.best), Vector2(40, 358), 30, Art.GOLD, true)
-			lines(h, "%d TAKEDOWNS    %d CLOSE CALLS    %ds" % [g.takedowns, g.near_misses, int(g.elapsed)], Vector2(40, 440), 640, 26)
-			h._text("BANKED +%d CR" % g.result_credits, Vector2(40, 555), 48, Art.GOLD, true)
-			h._wallet(Rect2(40, 580, 310, 66), g.progress.credits, "CR", "WALLET")
-			h._wallet(Rect2(370, 580, 310, 66), g.tokens, "", "RUN COINS")
-			if not g.mastery_rewards.is_empty(): lines(h, "NEW LOOK / " + g.mastery_rewards[0], Vector2(40, 670), 640, 24, Art.CYAN)
-			if not g.environment_rewards.is_empty():
-				panel(h, Rect2(right, 355, 664, 68))
-				h._text("UNLOCKED / " + g.environment_rewards[0].to_upper(), Vector2(right + 18, 398), 25, Art.CYAN, true)
 
 func panel(h: Control, rect: Rect2) -> void:
 	UI.panel(h, rect)

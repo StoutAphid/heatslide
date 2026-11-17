@@ -45,11 +45,11 @@ func can_show_break(completed_runs: int, session_time: float, removed_ads := fal
 	return not removed_ads and completed_runs > 3 and completed_runs - last_break_run >= 3 and session_time - last_fullscreen >= 180.0 and session_time - last_rewarded >= 60.0
 
 func request_rewarded(reason: String, session_time: float, callback: Callable) -> bool:
-	if not available() or reason not in ["revive", "double_credits"]:
+	if not available() or reason not in ["revive", "shop_daily", "double_credits"]:
 		return false
 	busy = true
 	if not internal_testing:
-		if reason != "revive":
+		if reason == "double_credits":
 			busy = false
 			return false
 		pending_reward = callback
