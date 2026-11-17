@@ -44,7 +44,7 @@ func run_checks() -> void:
 					var entry_time := -1.0
 					var safe := true
 					var capped := true
-					for frame in 4 * 120:
+					for frame in 5 * 120:
 						var time := (frame + 1) / 120.0
 						player.step(1.0 / 120, Vector2.ZERO, false)
 						world.update(player.position)
@@ -56,26 +56,53 @@ func run_checks() -> void:
 							warning_time = time
 							var visible := Rect2(camera - view / 2, view)
 							safe = chase.enemies.all(func(car): return not visible.has_point(car.car.position) and world.is_clear(car.car.position, 25))
-						if chase.enemies.any(func(car): return car.engaged) or events.any(func(event): return event.kind == "contact"):
+						if events.any(func(event): return event.kind == "contact"):
+							safe = false
+							break
+						if entry_time < 0 and chase.enemies.any(func(car): return car.engaged):
 							entry_time = time
+							safe = safe and chase.enemies[0].arrival_read_left > 0.0 and chase.enemies[0].ram_left == 0.0
+						if entry_time >= 0 and time - entry_time >= 0.65:
 							break
 					longest_warning = maxf(longest_warning, warning_time)
 					longest_entry = maxf(longest_entry, entry_time)
-					check(warning_time >= 0 and warning_time <= 0.9 and entry_time >= 0 and entry_time <= 3.0, "%s built=%s view=%s seed=%d: warning %.2fs, visible threat %.2fs" % [spec.id, built, view, seed_value, warning_time, entry_time])
-					check(safe and capped, "Replacement comes from clear offscreen ground and respects the gradual enemy cap")
-	# Several power removals request one quick arrival, not a whole instant wave.
+					check(warning_time >= 1.19 and warning_time <= 1.45 and entry_time > warning_time and entry_time <= 4.5, "%s built=%s view=%s seed=%d: warning %.2fs, visible threat %.2fs" % [spec.id, built, view, seed_value, warning_time, entry_time])
+					check(safe and capped, "Replacement starts offscreen, respects the cap, and gives a straight driver time to react after entry")
+	_test_replacement_headings()
+	# Several removals share one departure timer.
 	var chase := Pursuit.new()
 	var world := World.new()
 	var player := Vehicle.new()
 	player.configure(Game.CARS[0])
+	chase.spawn_left = 0.02
 	for i in 4: chase.add_enemy(Vector2(500 + i * 160, 500), player.position, Pursuit.CHASE_REFERENCE_SPEED)
 	for enemy in chase.enemies.duplicate(): chase.remove_enemy(enemy.id)
 	var rng := RandomNumberGenerator.new()
 	chase.step(0.7, player, world, Vector2.ZERO, rng, 90, true)
-	check(chase.enemies.size() == 1 and not chase.replacement_pending, "A multi-kill queues only one expedited replacement")
+	check(chase.enemies.is_empty() and chase.replacement_pending, "An empty chase waits after a multi-kill even if the regular timer was almost due")
+	chase.step(0.51, player, world, Vector2.ZERO, rng, 90.51, true)
+	check(chase.enemies.size() == 1 and not chase.replacement_pending, "A multi-kill dispatches one replacement after the wait")
 	chase.step(0.1, player, world, Vector2.ZERO, rng, 90.1, true)
 	check(chase.enemies.size() == 1, "Regular reinforcement spacing resumes after that first replacement")
 	chase.reset()
 	check(chase.spawn_left == Pursuit.FIRST_ARRIVAL_DELAY and not chase.replacement_pending, "Restart preserves the gentle first-arrival introduction")
 	print("REINFORCEMENTS: %d checks, %d failures; longest warning %.2fs, entry %.2fs" % [checks, failures, longest_warning, longest_entry])
 	quit(1 if failures else 0)
+
+func _test_replacement_headings() -> void:
+	var world := World.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 723
+	for view in [Vector2(720, 1560), Vector2(1616, 720)]:
+		for compass in 8:
+			var chase := Pursuit.new()
+			chase.view_size = view
+			var player := Vehicle.new()
+			player.configure(Game.CARS[0])
+			player.heading = compass * TAU / 8.0
+			player.velocity = player.forward() * player.speed
+			var camera: Vector2 = player.position + player.forward() * 165.0
+			chase.schedule(world, player, camera, rng, false, true)
+			check(chase.enemies.size() == 1 and chase.enemies[0].read_on_entry
+				and absf(angle_difference(player.heading, (chase.warnings[0].pos - camera).angle())) >= 0.99,
+				"Replacement approaches from a wide flank with a warning at heading %d on %s" % [compass * 45, view])

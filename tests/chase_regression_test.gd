@@ -123,7 +123,7 @@ func _test_first_arrival_read_time() -> void:
 	random.seed = 51
 	chase.schedule(world, player, Vector2.ZERO, random)
 	var first := chase.enemies[0]
-	check(first.first_arrival and chase.warnings[0].id == first.id, "The opening warning tracks a real first arrival")
+	check(first.read_on_entry and chase.warnings[0].id == first.id, "The opening warning tracks a real first arrival")
 	first.car.position = Vector2(-210, 0)
 	first.car.heading = 0.0
 	first.car.velocity = Vector2.ZERO
@@ -133,4 +133,4 @@ func _test_first_arrival_read_time() -> void:
 	chase.step(0.01, player, world, Vector2.ZERO, random, 3.01, false)
 	check(first.arrival_read_left < 0.85 and first.ram_left == 0.0, "The opening indicator expires with simulation time")
 	chase.schedule(world, player, Vector2.ZERO, random, false, true)
-	check(chase.enemies.size() == 2 and not chase.enemies[1].first_arrival, "Expedited replacements preserve their regular approach")
+	check(chase.enemies.size() == 2 and not chase.enemies[1].read_on_entry, "A replacement during an active chase keeps its regular approach")

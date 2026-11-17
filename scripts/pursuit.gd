@@ -13,10 +13,11 @@ var introductory := false
 var view_size := Vector2(720, 1280)
 const MAX_ENEMIES := 8
 const FIRST_ARRIVAL_DELAY := 2.5
-const FIRST_ARRIVAL_READ_TIME := 0.85
-const FIRST_ARRIVAL_SPEED_SCALE := 0.78
-const FIRST_ARRIVAL_TRAIL_DISTANCE := 135.0
+const ARRIVAL_READ_TIME := 0.85
+const ARRIVAL_SPEED_SCALE := 0.78
+const ARRIVAL_TRAIL_DISTANCE := 135.0
 const REPLACEMENT_DELAY := 0.65
+const CLEAR_CHASE_REPLACEMENT_DELAY := 1.2
 const CHASE_REFERENCE_SPEED := 430.0
 # Small accuracy controls. 1.0 restores the old reaction/turn response.
 const AIM_INTERVAL_SCALE := 0.90 # 10% shorter time between target updates.
@@ -51,23 +52,27 @@ func reset() -> void:
 func schedule(world: RefCounted, player: RefCounted, camera: Vector2, rng: RandomNumberGenerator, fast := false, replacement := false) -> void:
 	if enemies.size() >= MAX_ENEMIES: return
 	var first_arrival := serial == 0 and not replacement
-	var viewport := Rect2(camera - view_size * 0.5, view_size).grow(280)
+	var clear_chase_replacement := replacement and enemies.is_empty()
+	var viewport := Rect2(camera - view_size * 0.5, view_size).grow(180 if clear_chase_replacement else 280)
 	for attempt in 40:
 		var side := -1.0 if rng.randf() < 0.5 else 1.0
 		var angle := rng.randf_range(1.25, 2.05) if first_arrival else rng.randf_range(0.55, 1.8)
 		var direction: Vector2 = player.forward().rotated(side * angle)
-		if replacement: direction = player.forward().rotated(side * rng.randf_range(0.75, 1.15))
+		if clear_chase_replacement: direction = player.forward().rotated(side * rng.randf_range(1.00, 1.25))
+		elif replacement: direction = player.forward().rotated(side * rng.randf_range(0.75, 1.15))
 		elif serial % 5 == 4: direction = -player.forward().rotated(side * 0.5)
 		var point := entry_point(viewport, direction)
 		if world.is_clear(point, 60) and point.distance_to(player.position) > 480:
-			if announce_enemy(point, player, world, fast):
-				enemies.back().first_arrival = first_arrival
+			# Prefer a clear approach so the warning leads to a timely arrival.
+			if announce_enemy(point, player, world, fast, 0.0, clear_chase_replacement and attempt < 20):
+				enemies.back().read_on_entry = first_arrival or clear_chase_replacement
 				return
 
-func announce_enemy(point: Vector2, player: RefCounted, world: RefCounted, fast := false, delay := 0.0) -> bool:
+func announce_enemy(point: Vector2, player: RefCounted, world: RefCounted, fast := false, delay := 0.0, direct_route := false) -> bool:
 	if not world.is_clear(point, 30): return false
 	var route := navigator.route(world, point, player.position + player.velocity * 0.35)
 	if route.is_empty() or enemies.size() >= MAX_ENEMIES: return false
+	if direct_route and route.size() > 1: return false
 	# Chasers scale with survival time, never with a purchased player engine.
 	var enemy := add_enemy(point, player.position, CHASE_REFERENCE_SPEED, fast)
 	enemy.route = route
@@ -121,7 +126,7 @@ func add_enemy(point: Vector2, target: Vector2, speed: float, fast := false) -> 
 	car.heading = (target - point).angle()
 	car.velocity = car.forward() * tune.speed * 0.60
 	var enemy := {"id": serial, "car": car, "base_speed": tune.speed, "target": target, "think": 0.0, "age": 0.0, "fast": fast, "near": false, "awarded": false, "far": 0.0, "route": [], "engaged": false, "armor": 2, "hit_cooldown": 0.0, "contact_cooldown": 0.0, "windup": 0.0, "ram_left": 0.0, "ram_cooldown": 1.0, "ram_target": target, "recover": 0.0, "entry_left": 0.0, "bait_left": 0.0, "knock_left": 0.0, "power_hit_left": 0.0, "escape_left": 0.0, "escape_target": target}
-	enemy.first_arrival = false
+	enemy.read_on_entry = false
 	enemy.arrival_read_left = 0.0
 	enemies.append(enemy)
 	return enemy
@@ -165,6 +170,7 @@ func step(delta: float, player: RefCounted, world: RefCounted, camera: Vector2, 
 		car.turn_rate = (2.85 if enemy.fast else 3.15) * lerpf(0.90, 1.16, heat) * STEERING_ACCURACY
 		enemy.age += delta
 		enemy.think -= delta
+		enemy.arrival_read_left = maxf(0.0, enemy.arrival_read_left - delta)
 		for timer in ["hit_cooldown", "contact_cooldown", "ram_cooldown", "recover", "entry_left", "bait_left", "knock_left", "escape_left", "power_hit_left", "windup"]:
 			enemy[timer] = maxf(0, enemy[timer] - delta)
 		enemy.ram_left = maxf(0, enemy.ram_left - delta)
@@ -178,10 +184,9 @@ func step(delta: float, player: RefCounted, world: RefCounted, camera: Vector2, 
 			car.velocity *= exp(-delta * 1.3)
 			if _scenery_contact(enemy, world, events): dead[enemy.id] = true
 			continue
-		enemy.arrival_read_left = maxf(0.0, enemy.arrival_read_left - delta)
 		if not enemy.engaged and play_area.has_point(car.position):
 			enemy.engaged = true
-			if enemy.first_arrival: enemy.arrival_read_left = FIRST_ARRIVAL_READ_TIME
+			if enemy.read_on_entry: enemy.arrival_read_left = ARRIVAL_READ_TIME
 		var reading_arrival: bool = enemy.arrival_read_left > 0.0
 		var relief := opening_relief if enemy.engaged else 0.0
 		car.turn_rate *= lerpf(1.0, OPENING_TURN_SCALE, relief)
@@ -262,8 +267,8 @@ func step(delta: float, player: RefCounted, world: RefCounted, camera: Vector2, 
 			aim = enemy.escape_target
 			speed_factor = maxf(speed_factor, 0.8)
 		elif reading_arrival:
-			aim = player.position - player.forward() * FIRST_ARRIVAL_TRAIL_DISTANCE
-			speed_factor = minf(speed_factor, FIRST_ARRIVAL_SPEED_SCALE)
+			aim = player.position - player.forward() * ARRIVAL_TRAIL_DISTANCE
+			speed_factor = minf(speed_factor, ARRIVAL_SPEED_SCALE)
 		var target_speed: float = enemy.base_speed * lerpf(0.99, 1.15, heat) * speed_factor
 		target_speed *= lerpf(1.0, OPENING_SPEED_SCALE, relief)
 		if enemy.windup > 0 and introductory and elapsed < 40: target_speed *= 0.85
@@ -399,9 +404,9 @@ func _scenery_contact(enemy: Dictionary, world: RefCounted, events: Array[Dictio
 	return false
 
 func _request_replacement() -> void:
-	# One quick replacement, not a queued wave after a multi-kill.
+	# Give the player a moment when the last pursuer goes down.
 	replacement_pending = true
-	spawn_left = minf(spawn_left, REPLACEMENT_DELAY)
+	spawn_left = CLEAR_CHASE_REPLACEMENT_DELAY if enemies.is_empty() else minf(spawn_left, REPLACEMENT_DELAY)
 
 func remove_enemy(id: int) -> bool:
 	for i in enemies.size():
