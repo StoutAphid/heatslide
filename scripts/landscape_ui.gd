@@ -25,8 +25,6 @@ func refresh(h: Control) -> void:
 				h._button("resume", Rect2(40, 150, 644, 88), "RESUME", true)
 				h._button("end", Rect2(40, 258, 644, 76), "LEAVE PRACTICE" if g.tutorial >= 0 else "END RUN / BANK CREDITS")
 			else:
-				if g.Playtest.testing_build():
-					h._button("export_playtest", Rect2(40, 456, 644, 72), "EXPORT PLAYTEST DATA", false, g.export_busy)
 				h._button("settings_back", Rect2(40, bottom - 120, 644, 80), "DONE", true)
 			h._button("sound", Rect2(right, 124, 664, 76), "SOUND / " + ("ON" if g.progress.sound else "OFF"))
 			h._button("effects", Rect2(right, bottom - 116, 664, 76), "REDUCED EFFECTS / " + ("OFF" if g.progress.effects else "ON"))
@@ -50,9 +48,6 @@ func refresh(h: Control) -> void:
 			h._button("retry", Rect2(right, bottom - 338, 664, 88), "ONE MORE RUN", true)
 			h._button("garage", Rect2(right, bottom - 230, 664, 80), "GARAGE")
 			h._button("home", Rect2(right, bottom - 130, 664, 72), "BACK TO TITLE")
-			if g.ads.available():
-				h._button("revive", Rect2(right, 270, 320, 72), "TEST / REVIVE", false, g.revived)
-				h._button("double", Rect2(right + 344, 270, 320, 72), "TEST / DOUBLE", false, g.doubled)
 		g.Mode.PLAYING:
 			h._button("pause", Rect2(h.size.x - 90, 16, 62, 62), "II")
 			if g.tutorial >= 0:
@@ -106,7 +101,6 @@ func draw(h: Control) -> void:
 			wallet(h, Vector2(right + 32, 350))
 		g.Mode.SETTINGS, g.Mode.PAUSED:
 			var paused: bool = g.mode == g.Mode.PAUSED
-			if not paused and g.Playtest.testing_build(): h._text(g.playtest.error_message if not g.playtest.error_message.is_empty() else g.export_message, Vector2(40, 561), 20, UI.MUTED)
 			h._text("CONTROLS & SOUND", Vector2(40, 156 if not paused else 376), 25, Art.CYAN, true)
 			var index: int = Controls.MODES.find(g.progress.control_mode)
 			lines(h, Controls.DESCRIPTIONS[maxi(0, index)], Vector2(40, 316 if not paused else 520), 640, 26)

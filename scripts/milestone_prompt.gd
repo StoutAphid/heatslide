@@ -41,7 +41,6 @@ func present() -> void:
 	visible = true
 	g._reset_input()
 	g._save()
-	g.playtest.event("milestone_prompt", {"kind": kind})
 	refresh()
 
 func refresh() -> void:

@@ -51,7 +51,7 @@ def main():
                    or n.endswith(('heatslide_v1.cfg', 'export_credentials.cfg', 'debug-credentials.json'))]
         private += [n for n in names if '/playtest/' in n or n.endswith('journal.jsonl')
                     or 'playtest-log-fixture-' in n or 'playtest-native-fixture-' in n
-                    or 'HEATSLIDE-playtest-' in n]
+                    or 'HEATSLIDE-playtest-' in n or 'playtest_log' in n]
         assert not private, 'Nonshipping data included: ' + str(private)
         assert 'assets/assets/fonts/OFL.txt' in names and 'assets/THIRD_PARTY_NOTICES.md' in names
         obsolete_car_art = tuple('assets/assets/cars/' + folder + '/'
@@ -92,13 +92,13 @@ def main():
     digest = hashlib.sha256(APK.read_bytes()).hexdigest()
     report = {'apk': str(APK), 'bytes': APK.stat().st_size, 'sha256': digest,
               'package': manifest.get('package'), 'version': manifest.get(ANDROID + 'versionName'),
+              'version_code': manifest.get(ANDROID + 'versionCode'),
               'minimum_sdk': sdk_info.get(ANDROID + 'minSdkVersion'), 'target_sdk': sdk_info.get(ANDROID + 'targetSdkVersion'),
               'orientation': orientation, 'configuration_changes': changes,
               'permissions': permissions, 'architectures': architectures, 'arm64_page_alignments': alignments,
               'signature_verification': verified.stdout.strip(), 'qa_or_profile_data': private,
               'environments': environments, 'liveries': liveries,
-              'debuggable': application.get(ANDROID + 'debuggable') == 'true',
-              'playtest_release_guard': 'OS.is_debug_build()' in (PROJECT / 'scripts/playtest_log.gd').read_text(encoding='utf-8')}
+              'debuggable': application.get(ANDROID + 'debuggable') == 'true'}
     (PROJECT / 'qa/android-build-verification.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
     APK.with_suffix('.apk.sha256').write_text(digest + '  ' + APK.name + '\n', encoding='utf-8')
     print('APK verified: signed, sensor portrait/landscape rotation, arm64/16 KB compatible, no permissions, QA or player profiles.')

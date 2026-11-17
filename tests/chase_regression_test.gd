@@ -103,16 +103,16 @@ func _test_opening_recovery() -> void:
 	game.start_run(false)
 	game.elapsed = 9.0
 	game.player.invulnerable = 0.0
-	check(game._damage("obstacle", "pool") == "damage" and is_equal_approx(game.player.invulnerable, 1.75), "An early hit gives an experienced player 1.75 seconds to recover")
-	check(game._damage("pursuer") == "protected" and game.player.health == 1, "A follow-up hit during recovery cannot wreck the player")
+	check(game._damage() == "damage" and is_equal_approx(game.player.invulnerable, 1.75), "An early hit gives an experienced player 1.75 seconds to recover")
+	check(game._damage() == "protected" and game.player.health == 1, "A follow-up hit during recovery cannot wreck the player")
 	game.start_run(false)
 	game.elapsed = 23.5
 	game.player.invulnerable = 0.0
-	check(game._damage("pursuer") == "damage" and is_equal_approx(game.player.invulnerable, 1.50), "Extra recovery fades with opening relief")
+	check(game._damage() == "damage" and is_equal_approx(game.player.invulnerable, 1.50), "Extra recovery fades with opening relief")
 	game.start_run(false)
 	game.elapsed = 35.0
 	game.player.invulnerable = 0.0
-	check(game._damage("pursuer") == "damage" and is_equal_approx(game.player.invulnerable, 1.25), "Late hits use standard recovery timing")
+	check(game._damage() == "damage" and is_equal_approx(game.player.invulnerable, 1.25), "Late hits use standard recovery timing")
 	game.free()
 
 func _test_first_arrival_read_time() -> void:

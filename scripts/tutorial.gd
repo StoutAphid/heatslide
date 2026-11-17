@@ -42,7 +42,6 @@ func can_drive(active: bool) -> bool:
 
 func enter(game: Node2D, next_step: int) -> void:
 	step = next_step
-	game.playtest.event("tutorial_step", {"step": step, "quick": quick})
 	progress = 0
 	phase = 0
 	timer = 0

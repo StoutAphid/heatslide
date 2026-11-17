@@ -167,7 +167,7 @@ func run_checks() -> void:
 		await process_frame
 		game.mode = Game.Mode.SETTINGS
 		game.hud.refresh()
-		check(not game.hud.buttons.help.visible and not game.hud.buttons.garage_guide.visible and not game.hud.buttons.new_tester.visible, "Settings removes all tutorial/tour/tester actions")
+		check(not game.hud.buttons.help.visible and not game.hud.buttons.garage_guide.visible and not game.hud.buttons.has("new_tester"), "Settings removes all tutorial/tour/tester actions")
 		var enabled: bool = game.progress.sound
 		tap("sound")
 		check(game.progress.sound != enabled, "Settings sound remains touch responsive")

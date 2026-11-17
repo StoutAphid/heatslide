@@ -102,7 +102,7 @@ func run_checks() -> void:
 		check(game.hud.buttons.garage.text == "GARAGE" and not game.hud.garage_dot.is_visible_in_tree(), "Title Garage remains plain")
 		game.mode = Game.Mode.SETTINGS
 		game.hud.refresh()
-		check(not game.hud.buttons.new_tester.visible and not game.hud.buttons.help.visible and not game.hud.buttons.garage_guide.visible, "Settings removes all three requested buttons")
+		check(not game.hud.buttons.has("new_tester") and not game.hud.buttons.help.visible and not game.hud.buttons.garage_guide.visible, "Settings removes all three requested buttons")
 		game.action("garage")
 		var strip: Control = game.hud.carousel
 		check(game.garage_tab == Game.GaragePage.OVERVIEW and strip.visible and not game.hud.buttons.jobs.visible, "Garage opens its car overview")

@@ -82,13 +82,6 @@ func run_checks() -> void:
 	game.pickup = {"kind": "shield", "pos": game.player.position}
 	game._collect_pickup("shield")
 	check(game.hint.contains("blocks one hit"), "First power explanation is not overwritten by the regular pickup caption")
-	game.progress.runs = 199
-	var saved_wallet: int = game.progress.credits
-	game.mode = Game.Mode.SETTINGS
-	game.action("new_tester")
-	check(game.lesson.quick and game.guest_intro_runs == 3 and game.progress.credits == saved_wallet and game.progress.runs == 199, "Shared-phone tester replay preserves owner progression")
-	game.action("skip")
-	check(game.pursuit.introductory, "Shared-phone guests receive the introductory chase too")
 	for shape in [Vector2i(360, 808), Vector2i(808, 360)]:
 		root.size = shape
 		await process_frame

@@ -12,8 +12,6 @@ var save_left := 30.0
 var error_message := ""
 var journal_size := 0
 
-static func testing_build() -> bool:
-	return OS.is_debug_build() and bool(ProjectSettings.get_setting("heatslide/playtest_enabled", false))
 static func uid() -> String: return Crypto.new().generate_random_bytes(8).hex_encode()
 static func stamp() -> String: return Time.get_datetime_string_from_system(true) + "Z"
 
@@ -263,7 +261,7 @@ func export_archive(destination: String, profile: Dictionary) -> Error:
 		"sessions.csv": csv(session_rows, ["session_id", "utc", "local_day", "timezone_minutes", "version", "active_seconds", "completed_runs", "opening_profile"]),
 		"events.csv": csv(data.events, ["type", "utc", "local_day", "session_id", "version", "data"]),
 		"daily_summary.csv": csv(daily.values(), ["local_day", "completed_runs", "interrupted_runs", "active_seconds", "coins", "score", "takedowns", "run_credits", "credits_spent", "daily_job_credits", "starter_credits"]),
-		"README.txt": "HEATSLIDE PRIVATE PLAYTEST\nUse playtest.json for the complete dataset; CSV files open in Excel/Sheets.\nEach phone has a random participant ID. Keep one latest export per participant: newer exports include earlier data.\nNo names, email, device IDs, location, raw touch input or gameplay screenshots are recorded.\nOnly activity after installing this build is measured. Opening profile shows whether testing started fresh.\nRun rows are deduplicated by run_id; revive/double updates the same run. Background checkpoints are not completed runs.\nInterrupted means the app closed before the next result; it does not prove a crash.\nFPS is real frame timing after a two-second warm-up; histogram buckets are in metadata.\nDevice clock/day can be changed by the tester; these are local playtest observations.\nExport does not clear the log or player progress. Clearing Android app storage removes both.\nTemporary feature: disable heatslide/playtest_enabled before public release.\n"
+		"README.txt": "HEATSLIDE PRIVATE PLAYTEST\nUse playtest.json for the complete dataset; CSV files open in Excel/Sheets.\nEach phone has a random participant ID. Keep one latest export per participant: newer exports include earlier data.\nNo names, email, device IDs, location, raw touch input or gameplay screenshots are recorded.\nOnly activity after installing this build is measured. Opening profile shows whether testing started fresh.\nRun rows are deduplicated by run_id; revive/double updates the same run. Background checkpoints are not completed runs.\nInterrupted means the app closed before the next result; it does not prove a crash.\nFPS is real frame timing after a two-second warm-up; histogram buckets are in metadata.\nDevice clock/day can be changed by the tester; these are local playtest observations.\nExport does not clear the log or player progress. Clearing Android app storage removes both.\nHistorical private-playtest format. HEATSLIDE 0.30.2 retired in-game recording and export.\n"
 	}
 	var temp := directory + "/export.zip"
 	var zip := ZIPPacker.new()

@@ -15,7 +15,6 @@ const Controls = preload("res://scripts/driving_controls.gd")
 const Collision = preload("res://scripts/collision.gd")
 const EnvironmentArt = preload("res://scripts/environment_art.gd")
 const HubGuide = preload("res://scripts/hub_walkthrough.gd")
-const Playtest = preload("res://scripts/playtest_log.gd")
 const CARS := [preload("res://cars/hatch.tres"), preload("res://cars/coupe.tres"), preload("res://cars/rally.tres"), preload("res://cars/muscle.tres"), preload("res://cars/gt.tres"), preload("res://cars/prototype.tres")]
 const SIZE := Vector2(720, 1280)
 const STEERING_RESPONSE := 1.10
@@ -108,9 +107,6 @@ var shake := 0.0
 var hint := ""
 var hint_left := 0.0
 var left_right_hint_left := 0.0
-var guest_intro_runs := 0
-var tester_segment := false
-var guest_power_tips: Array = []
 var lesson := Tutorial.new()
 var tutorial: int:
 	get: return lesson.step
@@ -119,32 +115,14 @@ var tutorial_target := Vector2.ZERO
 var pinned_time := 0.0
 var drift_exit_charge := 0.0
 var drift_exit_cooldown := 0.0
-var playtest := Playtest.new()
-var export_dialog: FileDialog
-var export_message := "Temporary testing tool • data stays on this phone"
-var export_busy := false
 
 func _ready() -> void:
-	capture_mode = "--capture" in OS.get_cmdline_user_args()
+	capture_mode = OS.has_feature("editor") and OS.has_feature("windows") and "--capture" in OS.get_cmdline_user_args()
 	if not test_mode and not capture_mode:
 		progress.load_save()
 		rng.randomize()
 	else:
 		rng.seed = 76019
-	playtest.enabled = Playtest.testing_build() and not test_mode and not capture_mode
-	if playtest.enabled:
-		var opening_profile := _playtest_profile()
-		opening_profile.wallet = progress.credits - progress.startup_job_credits
-		playtest.initialize(opening_profile)
-	if Playtest.testing_build():
-		export_dialog = FileDialog.new()
-		export_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
-		export_dialog.access = FileDialog.ACCESS_FILESYSTEM
-		export_dialog.use_native_dialog = true
-		export_dialog.add_filter("*.zip", "HEATSLIDE playtest data", "application/zip")
-		export_dialog.file_selected.connect(_export_selected)
-		export_dialog.canceled.connect(_export_cancelled)
-		add_child(export_dialog)
 	world.reset(1147)
 	sound = Sound.new()
 	add_child(sound)
@@ -159,9 +137,6 @@ func _ready() -> void:
 	add_child(hub_guide)
 	get_viewport().size_changed.connect(_on_screen_changed)
 	_sync_daily_jobs()
-	if progress.startup_job_credits > 0:
-		playtest.transaction("daily_auto_claim", progress.credits - progress.startup_job_credits, progress.credits, {"item": "offline_rollover"})
-		progress.startup_job_credits = 0
 	get_tree().auto_accept_quit = false
 	get_tree().quit_on_go_back = false
 	if progress.runs > 0 and progress.hub_tour_step < 5: hub_guide.finish()
@@ -170,9 +145,6 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	advance(minf(delta, 1.0 / 30.0))
-
-func _process(delta: float) -> void:
-	if mode == Mode.PLAYING and tutorial < 0: playtest.observe_frame(delta, "landscape" if screen_layout.landscape else "portrait")
 
 func advance(delta: float) -> void:
 	daily_check_left -= delta
@@ -251,7 +223,7 @@ func start_run(practice := false, short_intro := false) -> void:
 	run_environment_id = "pine_ridge" if practice else progress.selected_environment
 	world.reset(rng.randi_range(1, 999999), practice, run_environment_id)
 	pursuit.reset()
-	pursuit.introductory = not practice and (progress.runs < 3 or guest_intro_runs > 0)
+	pursuit.introductory = not practice and progress.runs < 3
 	camera = player.position + Vector2(0, -155)
 	previous_rear = player.position - player.forward() * 26
 	previous_right = player.forward().orthogonal() * 16
@@ -262,9 +234,6 @@ func start_run(practice := false, short_intro := false) -> void:
 	pinned_time = 0.0
 	drift_exit_charge = 0.0
 	drift_exit_cooldown = 0.0
-	if not practice:
-		playtest.begin_run({"environment": world.environment_id, "car": spec.id, "packages": progress.upgrades[spec.id].duplicate(), "controls": progress.control_mode, "effects": progress.effects, "wallet_start": progress.credits, "seed": world.seed_value})
-	else: playtest.event("tutorial_started", {"controls": progress.control_mode})
 	if progress.control_mode == Controls.BUTTONS and not progress.left_right_hint_seen:
 		left_right_hint_left = LEFT_RIGHT_HINT_DURATION
 		progress.left_right_hint_seen = true
@@ -309,9 +278,6 @@ func _update_game(delta: float) -> void:
 	var target_camera: Vector2 = player.position + (player.velocity.normalized() if player.velocity.length() > 40 else player.forward()) * 165.0 + practice_camera_offset()
 	camera = camera.lerp(target_camera, 1.0 - exp(-delta * 4.5))
 	var events := pursuit.step(delta, player, world, camera, rng, elapsed, tutorial < 0)
-	if tutorial < 0:
-		playtest.observe_driving(delta, player.slip > 0.22 and player.velocity.length() > player.speed * 0.65, active, pursuit.enemies.size(), multiplier)
-		if playtest.enabled and playtest.save_left <= 0: playtest.checkpoint(_playtest_run_stats())
 	events.append_array(powers.step(delta, player, world, pursuit))
 	for event in events:
 		if event.kind == "near":
@@ -326,7 +292,7 @@ func _update_game(delta: float) -> void:
 				_award(125.0, "TAKEDOWN", event.pos)
 			if tutorial >= 0: lesson.on_crash(self, event.scored)
 		elif event.kind == "contact":
-			var outcome := _damage("pursuer")
+			var outcome := _damage()
 			if tutorial >= 0: lesson.on_contact(self, outcome)
 			_crash_effect(event.pos, false)
 			if outcome in ["nitro", "shield"]:
@@ -367,7 +333,7 @@ func _resolve_scenery(delta: float) -> void:
 		var impact: float = maxf(0.0, -player.velocity.dot(normal))
 		if player.forward().dot(normal) < -0.65: pushing = true
 		if impact > 155.0:
-			_damage("obstacle", str(obstacle.get("family", "barrier")))
+			_damage()
 		elif player.scrape_cooldown <= 0.0:
 			player.velocity *= 0.85
 			player.scrape_cooldown = 0.2
@@ -379,10 +345,10 @@ func _resolve_scenery(delta: float) -> void:
 	if pinned_time > 0.7 and tutorial < 0:
 		show_hint("TURN AWAY FROM THE BARRIER", 0.3)
 	if pinned_time > 1.7 and player.invulnerable <= 0:
-		_damage("pinned_obstacle")
+		_damage()
 		pinned_time = 0.0
 
-func _damage(source := "obstacle", family := "") -> String:
+func _damage() -> String:
 	if tutorial >= 0:
 		if tutorial == Tutorial.Step.LIVES and lesson.phase == 2:
 			pass
@@ -395,7 +361,6 @@ func _damage(source := "obstacle", family := "") -> String:
 	if outcome == "damage" and tutorial < 0:
 		var relief := 1.0 if pursuit.introductory and elapsed < 40.0 else Pursuit.opening_relief_at(elapsed)
 		player.invulnerable = lerpf(Vehicle.IMPACT_PROTECTION_DURATION, OPENING_HIT_PROTECTION, relief)
-	if tutorial < 0: playtest.damage(source, family, outcome, elapsed)
 	if outcome == "damage" or outcome == "wreck":
 		player.drift_boost = 0.0
 		drift_exit_charge = 0.0
@@ -434,7 +399,6 @@ func _update_drift_exit(delta: float) -> void:
 
 func _chain() -> void:
 	multiplier = mini(5, multiplier + 1)
-	if playtest.enabled and tutorial < 0 and not playtest.current.is_empty(): playtest.current.peak_multiplier = maxi(playtest.current.peak_multiplier, multiplier)
 	job_extra["max_combo"] = maxi(int(job_extra.get("max_combo", 1)), multiplier)
 	combo_left = 4.0
 
@@ -447,13 +411,12 @@ func _award(amount: float, label: String, point: Vector2) -> void:
 
 func _collect_pickup(kind: String) -> void:
 	var explanation := ""
-	var seen_tips: Array = guest_power_tips if tester_segment else progress.power_tips
+	var seen_tips: Array = progress.power_tips
 	if tutorial < 0 and kind not in seen_tips:
 		seen_tips.append(kind)
 		var tips := {"shield": "SHIELD / blocks one hit", "nitro": "NITRO / speed + impact protection", "shockwave": "SHOCKWAVE / pushes pursuers away", "spikes": "SPIKES / trap behind your car", "magnet": "MAGNET / pulls coins toward you", "cache": "COIN CACHE / instant bonus coins"}
 		explanation = tips.get(kind, kind.to_upper())
 		_save()
-	if tutorial < 0: playtest.pickup(kind)
 	powers.activate(kind, player, world, pursuit)
 	if tutorial < 0:
 		pickups_collected += 1
@@ -510,7 +473,6 @@ func _update_pickup(delta: float) -> void:
 			if player.position.distance_to(pickup.pos) > 1000.0:
 				pickup_left = minf(pickup_left, -(PICKUP_LIFETIME - PICKUP_FADE_TIME))
 			if pickup_left <= -PICKUP_LIFETIME:
-				playtest.event("pickup_expired", {"kind": pickup.kind})
 				pickup.clear()
 				pickup_left = 1.0
 	elif pickup_left <= 0.0:
@@ -520,7 +482,6 @@ func _update_pickup(delta: float) -> void:
 			var point := player.position + player.forward() * rng.randf_range(350, 460) + player.forward().orthogonal() * side * rng.randf_range(110, 185)
 			if world.is_clear(point, 45.0):
 				pickup = {"pos": point, "kind": powers.next_kind(rng)}
-				playtest.event("pickup_offered", {"kind": pickup.kind})
 				pickup_serial += 1
 				pickup_left = 0.0
 				return
@@ -547,9 +508,7 @@ func _settle_result() -> void:
 	if not finished_jobs.is_empty(): sound.play("reward", -4)
 	var base := maxi(0, int(score / 20.0) + tokens * 3 + int(elapsed / 5.0))
 	result_credits = base * (2 if doubled else 1)
-	var wallet_before := progress.credits
 	progress.credits += maxi(0, result_credits - credited)
-	playtest.transaction("run_reward", wallet_before, progress.credits, {"base_credits": base, "doubled": doubled})
 	credited = result_credits
 	progress.best = maxi(progress.best, int(score))
 	progress.total_takedowns += maxi(0, takedowns - credited_takedowns)
@@ -558,14 +517,11 @@ func _settle_result() -> void:
 	credited_takedowns = takedowns
 	if not run_registered and mode == Mode.OVER:
 		progress.runs += 1
-		guest_intro_runs = maxi(0, guest_intro_runs - 1)
 		run_registered = true
 	var new_rewards: Array[String] = progress.record_mastery(run_car_id, {"score": int(score), "takedowns": takedowns, "clean_exits": clean_exits, "near_misses": near_misses, "coins": tokens, "nitro_takedowns": nitro_takedowns})
 	mastery_rewards.append_array(new_rewards)
 	if not new_rewards.is_empty(): sound.play("reward", -4)
 	_save()
-	if mode == Mode.OVER: playtest.result(_playtest_run_stats(), death_reason)
-	else: playtest.checkpoint(_playtest_run_stats(), mode == Mode.PAUSED)
 
 func _job_event(key: String, amount := 1) -> void:
 	if tutorial < 0: job_extra[key] = int(job_extra.get(key, 0)) + amount
@@ -587,7 +543,6 @@ func _record_job_progress() -> Array[int]:
 	return progress.record_jobs(added, job_run_sequences)
 
 func _sync_daily_jobs() -> void:
-	var wallet_before := progress.credits
 	var refresh := progress.current_jobs_day() > progress.jobs_day
 	if refresh and tutorial < 0 and not job_run_sequences.is_empty(): _record_job_progress()
 	if progress.refresh_jobs():
@@ -599,7 +554,6 @@ func _sync_daily_jobs() -> void:
 		job_run_sequences = progress.jobs.map(func(job): return job.sequence)
 		if hud != null: hud.refresh()
 	if progress.jobs_dirty: _save()
-	playtest.transaction("daily_auto_claim", wallet_before, progress.credits)
 
 func reward_revive() -> void:
 	if mode != Mode.OVER or revived:
@@ -618,7 +572,6 @@ func reward_revive() -> void:
 		pursuit.spawn_left = 3.0
 		pursuit.replacement_pending = false
 		mode = Mode.PLAYING
-		playtest.resume_run(true)
 		hud.refresh())
 
 func reward_double() -> void:
@@ -653,7 +606,6 @@ func action(id: String) -> void:
 			ads.request_break(progress.runs, session_time, "remove_ads" in store.entitlements)
 			start_run(false)
 		"garage":
-			playtest.event("garage_opened")
 			mode = Mode.GARAGE
 			garage_index = car_index()
 			garage_tab = GaragePage.OVERVIEW
@@ -665,20 +617,10 @@ func action(id: String) -> void:
 			garage_tab = GaragePage.OVERVIEW
 			hint_left = 0.0
 		"settings": mode = Mode.SETTINGS
-		"new_tester":
-			if mode == Mode.SETTINGS and Playtest.testing_build():
-				playtest.event("new_tester_segment", {"fresh_profile": false})
-				guest_intro_runs = 3
-				tester_segment = true
-				guest_power_tips.clear()
-				start_run(true, true)
-		"export_playtest":
-			if mode == Mode.SETTINGS: export_playtest()
 		"settings_back":
 			_save()
 			mode = Mode.TITLE
 		"jobs":
-			playtest.event("jobs_opened")
 			if mode in [Mode.TITLE, Mode.GARAGE, Mode.OVER]:
 				_sync_daily_jobs()
 				jobs_return_mode = mode
@@ -696,19 +638,14 @@ func action(id: String) -> void:
 		"environment_equip":
 			if mode == Mode.ENVIRONMENTS:
 				var env_id: String = World.Environments.PLAYABLE[environment_index]
-				var before := progress.credits
 				if progress.select_environment(env_id) or progress.buy_environment(env_id):
-					playtest.transaction("environment_purchase", before, progress.credits, {"item": env_id})
-					playtest.event("environment_selected", {"environment": env_id})
 					_save()
 					show_hint("SELECTED / " + World.Environments.definition(env_id).title, 2.0)
 		"claim0", "claim1", "claim2":
 			if mode == Mode.JOBS:
 				_sync_daily_jobs()
-				var before := progress.credits
 				var paid := progress.claim_job(int(id.right(1)))
 				if paid > 0:
-					playtest.transaction("daily_claim", before, progress.credits, {"item": str(progress.jobs[int(id.right(1))].sequence)})
 					_save()
 					sound.play("reward", -3)
 					show_hint("+%d CR / DAILY JOB COMPLETE" % paid, 2.5)
@@ -722,10 +659,8 @@ func action(id: String) -> void:
 		"help": start_run(true)
 		"lesson_try": lesson.try_power(self)
 		"lesson_next":
-			if tutorial == Tutorial.Step.DONE: playtest.event("tutorial_completed", {"controls": progress.control_mode})
 			lesson.next(self)
 		"skip":
-			playtest.event("tutorial_skipped", {"step": tutorial})
 			progress.learned = true
 			_save()
 			start_run(false)
@@ -738,7 +673,6 @@ func action(id: String) -> void:
 		"control0", "control1", "control2":
 			progress.control_mode = Controls.MODES[int(id.right(1))]
 			if progress.control_mode != Controls.BUTTONS: left_right_hint_left = 0.0
-			playtest.event("controls_changed", {"controls": progress.control_mode})
 			_reset_input()
 			_save()
 		"garage_guide":
@@ -779,30 +713,23 @@ func action(id: String) -> void:
 				if progress.toggle_cosmetic(car_id, slot): _save()
 		"equip":
 			var spec: Resource = CARS[garage_index]
-			var before := progress.credits
 			if spec.id in progress.owned:
 				progress.selected = spec.id
-				playtest.event("car_selected", {"car": spec.id})
 				_save()
 			elif progress.buy_car(spec):
-				playtest.transaction("car_purchase", before, progress.credits, {"item": spec.id})
 				sound.play("reward", -3)
 				_save()
 				show_hint("NEW KEYS. NEW TROUBLE.", 2.0)
 			else:
 				show_hint("NEED " + str(maxi(0, spec.cost - progress.credits)) + " MORE CREDITS", 2.0)
 		"upgrade0", "upgrade1", "upgrade2":
-			var before := progress.credits
 			var track := int(id.right(1))
 			if progress.upgrade(CARS[garage_index].id, track):
 				garage_package = track
-				playtest.transaction("package_purchase", before, progress.credits, {"item": CARS[garage_index].id + "/" + id})
 				_save()
 				sound.play("reward", -5)
 			else:
 				show_hint("EARN CREDITS IN THE CHASE", 1.6)
-		"revive": reward_revive()
-		"double": reward_double()
 	sound.set_preferences(progress.sound, progress.volume, progress.music_volume, progress.effects_volume)
 	hud.refresh()
 	queue_redraw()
@@ -810,45 +737,11 @@ func action(id: String) -> void:
 func toggle_pause() -> void:
 	if mode == Mode.PLAYING:
 		mode = Mode.PAUSED
-		if tutorial < 0: playtest.checkpoint(_playtest_run_stats(), true)
 	elif mode == Mode.PAUSED:
 		_save()
 		mode = Mode.PLAYING
-		if tutorial < 0: playtest.resume_run()
 	_reset_input()
 	hud.refresh()
-
-func _playtest_profile() -> Dictionary:
-	return {"wallet": progress.credits, "best_score": progress.best, "completed_runs": progress.runs, "lifetime_takedowns": progress.total_takedowns, "owned_cars": progress.owned.duplicate(), "packages": progress.upgrades.duplicate(true), "selected_car": progress.selected, "selected_environment": progress.selected_environment, "owned_environments": progress.owned_environments.duplicate(), "mastery_earned": progress.mastery_earned.duplicate(true), "controls": progress.control_mode, "effects": progress.effects, "tutorial_complete": progress.learned, "daily_jobs": progress.jobs.duplicate(true), "jobs_day": progress.jobs_day}
-
-func _playtest_run_stats() -> Dictionary:
-	return {"duration_seconds": snappedf(elapsed, 0.01), "score": int(score), "coins": tokens, "run_credits": credited, "wallet_end": progress.credits, "takedowns": takedowns, "near_misses": near_misses, "clean_exits": clean_exits, "revived": revived, "doubled": doubled, "mastery_rewards": mastery_rewards.duplicate(), "environment_rewards": environment_rewards.duplicate()}
-
-func export_playtest() -> void:
-	if not Playtest.testing_build() or not playtest.enabled or export_busy: return
-	export_busy = true
-	export_message = "Choose where to save the ZIP."
-	_reset_input()
-	export_dialog.current_file = "HEATSLIDE-playtest-%s-%s.zip" % [str(playtest.meta.participant_id).left(8), Time.get_date_string_from_system()]
-	if not OS.has_feature("android"): export_dialog.current_dir = OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)
-	export_dialog.popup_centered_ratio(0.85)
-
-func _export_selected(path: String) -> void:
-	var profile := _playtest_profile()
-	var cars := {}
-	for spec in CARS: cars[spec.id] = {"purchase": spec.cost, "packages": [progress._package_price(spec.id, 0), progress._package_price(spec.id, 1), progress._package_price(spec.id, 2)]}
-	var environments := {}
-	for id in World.Environments.PLAYABLE: environments[id] = {"credits": World.Environments.definition(id).unlock_cost, "takedowns": World.Environments.definition(id).unlock_takedowns}
-	profile["prices"] = {"cars": cars, "environments": environments, "credits_per_coin": 3, "score_per_credit": 20, "survival_seconds_per_credit": 5}
-	var err := playtest.export_archive(path, profile)
-	export_busy = false
-	export_message = "Saved • share the ZIP from Files." if err == OK else "Could not save • choose another location."
-	if hud != null: hud.refresh()
-
-func _export_cancelled() -> void:
-	export_busy = false
-	export_message = "Cancelled • your playtest log is still saved."
-	if hud != null: hud.refresh()
 
 func change_setting(kind: String, value: float) -> void:
 	if kind == "volume":
@@ -930,7 +823,6 @@ func go_back() -> void:
 	if hud != null and hud.milestone.visible:
 		hud.milestone.dismiss()
 		return
-	if export_busy: return # The native picker owns Back/Cancel until it returns.
 	if hub_guide != null and hub_guide.visible:
 		hub_guide.finish()
 		return
@@ -988,7 +880,6 @@ func _notification(what: int) -> void:
 	elif what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED] and not test_mode and not capture_mode:
 		suspend_for_background()
 	elif what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED] and not test_mode and not capture_mode:
-		playtest.event("app_foreground", {"mode": Mode.keys()[mode], "export_dialog": export_busy})
 		if sound != null: sound.set_suspended(false)
 		if hud != null: hud.refresh()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
@@ -998,7 +889,6 @@ func _notification(what: int) -> void:
 		get_tree().quit()
 
 func suspend_for_background() -> void:
-	playtest.event("app_background", {"mode": Mode.keys()[mode], "export_dialog": export_busy})
 	if sound != null: sound.set_suspended(true)
 	if mode == Mode.PLAYING: toggle_pause()
 	_reset_input()

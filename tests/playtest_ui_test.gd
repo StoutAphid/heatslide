@@ -23,6 +23,8 @@ func run_checks() -> void:
 	game.set_physics_process(false)
 	game.set_process(false)
 	game.progress.hub_tour_step = 5
+	game.progress.upgrade_prompt_seen = true
+	game.progress.environment_prompt_seen = true
 	var cases := [
 		{"name": "compact", "size": Vector2i(320, 568), "safe": Rect2()},
 		{"name": "pixel", "size": Vector2i(360, 808), "safe": Rect2(0, 64, 720, 1504)},
@@ -37,7 +39,11 @@ func run_checks() -> void:
 		game.mode = Game.Mode.TITLE
 		game.hud.refresh()
 		tap("settings")
-		check(game.mode == Game.Mode.SETTINGS and game.hud.buttons.export_playtest.visible, device.name + ": settings exposes the temporary export tool")
+		check(game.mode == Game.Mode.SETTINGS, device.name + ": Settings opens by touch")
+		var expected := ["control0", "control1", "control2", "sound", "effects", "settings_back"]
+		var shown: Array = game.hud.buttons.keys().filter(func(id): return game.hud.buttons[id].visible)
+		check(shown.size() == expected.size() and expected.all(func(id): return id in shown), device.name + ": Settings exposes only player controls")
+		check(game.hud.sliders.values().all(func(slider): return slider.visible), device.name + ": all three volume sliders are visible")
 		var visible: Array = game.hud.buttons.values().filter(func(b): return b.visible)
 		var fits := true
 		for b in visible:
@@ -45,27 +51,27 @@ func run_checks() -> void:
 		for i in visible.size():
 			for j in range(i + 1, visible.size()):
 				fits = fits and not visible[i].get_global_rect().grow(-1).intersects(visible[j].get_global_rect().grow(-1))
-		check(fits, device.name + ": export, controls, sliders, tutorials and Done fit without overlap")
-		check(game.export_dialog.use_native_dialog and game.export_dialog.access == FileDialog.ACCESS_FILESYSTEM and game.export_dialog.file_mode == FileDialog.FILE_MODE_SAVE_FILE, "Export requests the native save-file picker, including Android SAF")
-		await game._snapshot("playtest-settings-" + device.name)
-		ProjectSettings.set_setting("heatslide/playtest_enabled", false)
+		check(fits, device.name + ": Settings buttons fit without overlap")
+		check(game.get_children().all(func(child): return not child is FileDialog), device.name + ": game creates no export picker")
+		var wallet: int = game.progress.credits
+		var runs: int = game.progress.runs
+		game.action("export_playtest")
+		game.action("new_tester")
+		check(game.mode == Game.Mode.SETTINGS and game.progress.credits == wallet and game.progress.runs == runs, device.name + ": retired tester actions have no effect")
+
+		tap("settings_back")
+		check(game.mode == Game.Mode.TITLE, device.name + ": Done returns to the title screen")
+		game.start_run(false)
+		game.finish_run()
+		game.ads.internal_testing = true
 		game.hud.refresh()
-		check(not game.hud.buttons.export_playtest.visible and not game.Playtest.testing_build(), "Disabling the testing flag removes the export control")
-		ProjectSettings.set_setting("heatslide/playtest_enabled", true)
-		game.hud.refresh()
-	# Exercise the actual file-selected signal and cancellation callbacks without
-	# requiring a tester to operate an OS window during an automated capture.
-	game.playtest.enabled = true
-	game.playtest.directory = "res://qa/playtest-native-fixture-" + game.Playtest.uid()
-	game.playtest.initialize(game._playtest_profile())
-	game.export_busy = true
-	game.export_dialog.file_selected.emit(game.playtest.directory + "/native-export.zip")
-	check(game.export_message.begins_with("Saved") and not game.export_busy, "Native selection callback writes the ZIP and returns to Settings")
-	check(FileAccess.file_exists(game.playtest.directory + "/native-export.zip"), "A file is actually saved at the chosen destination")
-	game.export_busy = true
-	game.export_dialog.canceled.emit()
-	check(not game.export_busy and game.export_message.begins_with("Cancelled"), "Native cancellation returns cleanly without deleting logs")
-	await game._snapshot("playtest-export-saved")
+		shown = game.hud.buttons.keys().filter(func(id): return game.hud.buttons[id].visible)
+		expected = ["jobs", "retry", "garage", "home"]
+		check(shown.size() == expected.size() and expected.all(func(id): return id in shown), device.name + ": Results excludes test rewards even with the internal adapter enabled")
+		game.action("revive")
+		game.action("double")
+		check(game.mode == Game.Mode.OVER and not game.revived and not game.doubled, device.name + ": retired reward buttons cannot be dispatched")
+		game.ads.internal_testing = false
 	game.free()
-	print("PLAYTEST UI: %d checks, %d failures" % [checks, failures])
+	print("PLAYER UI CLEANUP: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)

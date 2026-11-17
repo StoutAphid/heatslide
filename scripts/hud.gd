@@ -49,13 +49,11 @@ func _ready() -> void:
 	font = Typeface.scaled(Typeface.BODY)
 	bold = Typeface.scaled(Typeface.HEADING)
 	display = Typeface.scaled(Typeface.DISPLAY)
-	var ids := ["play", "retry", "garage", "home", "pause", "resume", "end", "help", "skip", "sound", "effects", "equip", "revive", "double", "settings", "settings_back", "garage_packages", "garage_mastery", "lesson_try", "lesson_next", "jobs", "jobs_back", "claim0", "claim1", "claim2", "control0", "control1", "control2", "garage_guide", "bait_practice"]
+	var ids := ["play", "retry", "garage", "home", "pause", "resume", "end", "help", "skip", "sound", "effects", "equip", "settings", "settings_back", "garage_packages", "garage_mastery", "lesson_try", "lesson_next", "jobs", "jobs_back", "claim0", "claim1", "claim2", "control0", "control1", "control2", "garage_guide", "bait_practice"]
 	ids.append_array(["garage_back", "garage_prev_car", "garage_next_car"])
 	ids.append_array(["livery_stock", "livery_preview", "livery_restore_stock"])
 	for i in game.CARS.size(): ids.append("car" + str(i))
 	ids.append_array(["environments", "environment_back", "environment_equip"])
-	ids.append("export_playtest")
-	ids.append("new_tester")
 	for i in game.World.Environments.PLAYABLE.size(): ids.append("environment" + str(i))
 	for i in game.progress.TRACK_COUNT:
 		ids.append("upgrade" + str(i))
@@ -281,8 +279,6 @@ func refresh() -> void:
 			_control_choices(446)
 			_settings_controls(650)
 		game.Mode.SETTINGS:
-			if game.Playtest.testing_build():
-				_button("export_playtest", Rect2(56, 44, 608, 62), "EXPORT PLAYTEST DATA", false, game.export_busy)
 			_control_choices(314)
 			_settings_controls(510)
 			_button("settings_back", Rect2(56, 1140, 608, 76), "DONE", true)
@@ -292,9 +288,6 @@ func refresh() -> void:
 			_button("retry", Rect2(40, 966, 640, 80), "ONE MORE RUN", true)
 			_button("garage", Rect2(40, 1060, 640, 64), "GARAGE")
 			_button("home", Rect2(248, 1151, 224, 48), "BACK TO TITLE")
-			if game.ads.available():
-				_button("revive", Rect2(40, 851, 310, 60), "TEST / REVIVE", false, game.revived)
-				_button("double", Rect2(370, 851, 310, 60), "TEST / DOUBLE", false, game.doubled)
 		game.Mode.JOBS:
 			_button("jobs_back", Rect2(28, 28, 104, 48), "< BACK")
 			for i in 3:
@@ -716,8 +709,6 @@ func _setting_row(top: float, title: String, description: String, enabled: bool,
 func _settings() -> void:
 	_menu_background(UI.BACKGROUND)
 	Art.polygon(self, [Vector2.ZERO, Vector2(720, 0), Vector2(720, 166), Vector2(0, 310)], UI.PANEL)
-	if game.Playtest.testing_build():
-		_text(game.playtest.error_message if not game.playtest.error_message.is_empty() else game.export_message, Vector2(56, 139), 17, DIM)
 	draw_rect(Rect2(56, 172, 5, 66), GOLD)
 	_text("SETTINGS", Vector2(80, 231), 56, WHITE, true)
 	_text("CONTROLS & SOUND", Vector2(56, 314), 17, Art.CYAN, true)

@@ -1,5 +1,5 @@
 extends SceneTree
-const Log = preload("res://scripts/playtest_log.gd")
+const Log = preload("res://tests/playtest_log.gd")
 const Game = preload("res://scripts/game.gd")
 var checks := 0
 var failures := 0
@@ -95,61 +95,5 @@ func run_checks() -> void:
 	again.save_path = saved.save_path
 	again.load_save()
 	check(again.startup_job_credits == 0, "Already-saved offline payout cannot be logged as a new reward on every restart")
-	var game := Game.new()
-	game.test_mode = true
-	root.add_child(game)
-	game.set_physics_process(false)
-	game.set_process(false)
-	check(not game.playtest.enabled, "Ordinary automated games cannot touch real playtest logs")
-	game.playtest = next
-	game.progress.hub_tour_step = 5
-	game.progress.learned = true
-	game.start_run(false)
-	game.score = 250
-	game.tokens = 8
-	game.takedowns = 2
-	game.suspend_for_background()
-	check(next.current.status == "paused" and not next.current.completed, "Background banking is logged as a checkpoint, not a finished run")
-	game.toggle_pause()
-	game.finish_run()
-	var run_id: String = next.current.run_id
-	game.ads.internal_testing = true
-	game.reward_revive()
-	game.score = 500
-	game.tokens = 9
-	game.finish_run()
-	game.reward_double()
-	var final_data := next.snapshot({})
-	var actual: Array = final_data.runs.filter(func(row): return row.run_id == run_id)
-	check(actual.size() == 1 and actual[0].revived and actual[0].doubled and actual[0].score == 500, "Actual revive/double updates one run")
-	var earned := 0
-	for row in final_data.transactions:
-		if row.run_id == run_id and row.source == "run_reward": earned += int(row.delta)
-	check(earned == game.result_credits, "Background + result + revive + double currency deltas match the real wallet exactly once")
-	var profile_before := game.progress.credits
-	var runs_before := game.progress.runs
-	game._export_selected(path + "-game.zip")
-	check(game.progress.credits == profile_before and game.progress.runs == runs_before and game.export_message.begins_with("Saved"), "Settings export callback saves data without changing progression")
-	var journal_before := FileAccess.get_file_as_bytes(path + "/journal.jsonl")
-	game._export_cancelled()
-	check(not game.export_busy and FileAccess.get_file_as_bytes(path + "/journal.jsonl") == journal_before, "Cancelling the picker preserves the complete log")
-	game.start_run(false)
-	game.player.health = 1
-	game.player.invulnerable = 0
-	game.player.velocity = Vector2.UP * game.player.speed
-	var enemy := game.pursuit.add_enemy(Vector2(0, -78), Vector2.ZERO, 430)
-	enemy.engaged = true
-	enemy.car.heading = PI / 2
-	enemy.car.velocity = Vector2.DOWN * 300
-	game.advance(1.0 / 120)
-	check(game.mode == Game.Mode.OVER and next.current.last_damage_source == "pursuer", "Real bumper damage records a pursuer death cause")
-	game.start_run(false)
-	game.player.health = 1
-	game.player.invulnerable = 0
-	game.player.velocity = Vector2.UP * game.player.speed
-	game.world.practice_obstacles.assign([{"rect": Rect2(-60, -50, 120, 60), "family": "rock"}])
-	game.advance(1.0 / 120)
-	check(game.mode == Game.Mode.OVER and next.current.last_damage_source == "obstacle" and next.current.last_damage_family == "rock", "Real scenery damage records the obstacle family separately")
-	game.free()
 	print("PLAYTEST LOG: %d checks, %d failures; fixture %s" % [checks, failures, path])
 	quit(1 if failures else 0)
