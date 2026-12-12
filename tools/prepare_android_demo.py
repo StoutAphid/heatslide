@@ -35,6 +35,7 @@ def main():
     with zipfile.ZipFile(TEMPLATE) as archive:
         gradle = archive.read('build.gradle').decode('utf-8')
         config = archive.read('config.gradle').decode('utf-8')
+        properties = archive.read('gradle.properties').decode('utf-8')
     gradle = gradle.replace('dependencies {\n', 'dependencies {\n' + DEPENDENCY, 1)
     if DEPENDENCY not in gradle:
         raise SystemExit('Unexpected Godot Android dependency block')
@@ -42,6 +43,8 @@ def main():
     config = config.replace("buildTools         : '36.1.0'", "buildTools         : '36.0.0'")
     BUILD.joinpath('build.gradle').write_text(gradle, encoding='utf-8')
     BUILD.joinpath('config.gradle').write_text(config, encoding='utf-8')
+    # A persistent Windows daemon retains the console export's inherited pipes.
+    BUILD.joinpath('gradle.properties').write_text(properties.rstrip() + '\norg.gradle.daemon=false\n', encoding='utf-8')
     folder = BUILD / 'src/debug/java/com/godot/game'
     folder.mkdir(parents=True, exist_ok=True)
     folder.joinpath('HeatslideDemoAds.java').write_bytes(OVERLAY.joinpath('HeatslideDemoAds.java').read_bytes())

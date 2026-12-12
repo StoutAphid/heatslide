@@ -81,7 +81,7 @@ def main():
         dex = (name for name in names if name.startswith('classes') and name.endswith('.dex'))
         has_demo_unit = any(demo_ad_unit in archive.read(name) for name in dex)
         assert has_demo_unit == (flavor == 'google-demo'), 'Google demo unit belongs only in the demo build'
-        prefixes = tuple('assets/' + p + '/' for p in ('qa', 'tests', 'tools', 'export_templates', 'exports'))
+        prefixes = tuple('assets/' + p + '/' for p in ('qa', 'tests', 'tools', 'mockups', 'export_templates', 'exports'))
         private = [n for n in names if n.startswith(prefixes) or n.endswith('.keystore')
                    or n.endswith(('heatslide_v1.cfg', 'export_credentials.cfg', 'debug-credentials.json'))]
         private += [n for n in names if '/playtest/' in n or n.endswith('journal.jsonl')

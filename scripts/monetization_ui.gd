@@ -110,8 +110,8 @@ func refresh_shop(h: Control) -> void:
 	h._button("shop_back", layout.back, "<")
 	h.buttons.shop_back.tooltip_text = "Back to title"
 	var status: String = game.daily_shop_status()
-	var captions := {"ready": "WATCH AD", "claimed": "CLAIMED TODAY", "loading": "AD UNAVAILABLE", "showing": "OPENING AD"}
-	h._button("shop_daily_reward", layout.watch, captions[status], false, status != "ready", status == "ready")
+	var captions := {"ready": "WATCH AD", "claimed": "CLAIMED TODAY", "loading": "LOADING AD", "unavailable": "RETRY AD", "showing": "OPENING AD"}
+	h._button("shop_daily_reward", layout.watch, captions[status], false, status not in ["ready", "unavailable"], status == "ready")
 	h.buttons.shop_daily_reward.tooltip_text = "Watch an ad to earn %d CR" % Store.DAILY_REWARD_CREDITS if status == "ready" else ""
 	for i in Store.CREDIT_PACKS.size():
 		var id := "shop_pack%d" % i

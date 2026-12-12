@@ -3,8 +3,8 @@ extends RefCounted
 const CREDIT_PACKS := [
 	{"id": "cr_250", "credits": 250, "usd": "$0.99"},
 	{"id": "cr_650", "credits": 650, "usd": "$2.49"},
-	{"id": "cr_1500", "credits": 1500, "usd": "$5.49"},
-	{"id": "cr_3250", "credits": 3250, "usd": "$10.99"},
+	{"id": "cr_1500", "credits": 1500, "usd": "$4.79"},
+	{"id": "cr_3250", "credits": 3250, "usd": "$6.99"},
 ]
 const DAILY_REWARD_CREDITS := 25
 const PRODUCTS := ["remove_ads", "paint_industrial", "paint_trackday"]

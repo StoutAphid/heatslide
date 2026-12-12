@@ -701,7 +701,7 @@ func _reset_livery_preview() -> void:
 func daily_shop_status() -> String:
 	if shop_reward_pending: return "showing"
 	if not progress.can_claim_daily_ad(): return "claimed"
-	return "ready" if commerce_preview and ads.available() else "loading"
+	return ads.status() if commerce_preview else "unavailable"
 
 func _request_shop_reward() -> void:
 	if mode != Mode.SHOP or store.confirming or daily_shop_status() != "ready": return
@@ -741,7 +741,12 @@ func action(id: String) -> void:
 				mode = Mode.SHOP
 				ads.prepare_rewarded()
 				shop_reward_display = daily_shop_status()
-		"shop_daily_reward": _request_shop_reward()
+		"shop_daily_reward":
+			if mode == Mode.SHOP and commerce_preview and not store.confirming and daily_shop_status() == "unavailable":
+				ads.prepare_rewarded(true)
+				shop_reward_display = daily_shop_status()
+			else:
+				_request_shop_reward()
 		"shop_back":
 			if mode == Mode.SHOP: mode = Mode.TITLE
 		"shop_pack0", "shop_pack1", "shop_pack2", "shop_pack3":
@@ -1039,6 +1044,7 @@ func _notification(what: int) -> void:
 		suspend_for_background()
 	elif what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED] and not test_mode and not capture_mode:
 		app_suspended = false
+		if commerce_preview: ads.prepare_rewarded()
 		if sound != null: sound.set_suspended(false)
 		if hud != null: hud.refresh()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
