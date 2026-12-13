@@ -28,6 +28,7 @@ var game: Node2D
 var font: Font
 var bold: Font
 var display: Font
+var menu_digits: FontFile
 var buttons: Dictionary = {}
 var sliders: Dictionary = {}
 var ui_touch_id := -1
@@ -53,11 +54,16 @@ func _ready() -> void:
 	font = Typeface.scaled(Typeface.BODY)
 	bold = Typeface.scaled(Typeface.HEADING)
 	display = Typeface.scaled(Typeface.DISPLAY)
+	# Barlow's MSDF atlas leaves a notch through the digit 3 at large sizes.
+	# Oversample the static menu figures without changing the driving HUD.
+	menu_digits = Typeface.HEADING.duplicate()
+	menu_digits.oversampling = 2.0
+	menu_digits.generate_mipmaps = true
 	var ids := ["play", "retry", "garage", "home", "pause", "resume", "end", "help", "skip", "sound", "effects", "equip", "settings", "settings_back", "garage_packages", "garage_mastery", "lesson_try", "lesson_next", "jobs", "jobs_back", "claim0", "claim1", "claim2", "control0", "control1", "control2", "garage_guide", "bait_practice"]
 	ids.append_array(["garage_back", "garage_prev_car", "garage_next_car"])
 	ids.append_array(["livery_stock", "livery_preview", "livery_restore_stock"])
 	for i in game.CARS.size(): ids.append("car" + str(i))
-	ids.append_array(["revive_watch", "revive_close", "revive_decline", "revive_demo_finish", "shop", "shop_back", "shop_pack0", "shop_pack1", "shop_pack2", "shop_pack3", "shop_checkout", "shop_confirm", "shop_cancel", "shop_daily_reward", "shop_daily_complete", "shop_daily_close"])
+	ids.append_array(["revive_watch", "revive_close", "revive_decline", "revive_demo_finish", "shop", "shop_back", "shop_pack0", "shop_pack1", "shop_pack2", "shop_pack3", "shop_confirm", "shop_cancel", "shop_daily_reward", "shop_daily_complete", "shop_daily_close"])
 	ids.append_array(["environments", "environment_back", "environment_equip"])
 	for i in game.World.Environments.PLAYABLE.size(): ids.append("environment" + str(i))
 	for i in game.progress.TRACK_COUNT:
@@ -234,6 +240,7 @@ func _button(id: String, rect: Rect2, text: String, primary := false, disabled :
 
 func refresh() -> void:
 	if buttons.is_empty(): return
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if game.mode in [game.Mode.TITLE, game.Mode.OVER, game.Mode.SHOP] else CanvasItem.TEXTURE_FILTER_PARENT_NODE
 	cancel_touch()
 	_apply_screen_layout()
 	carousel.visible = false
@@ -354,6 +361,9 @@ static func format_score(value: int) -> String:
 
 func _text(text: String, point: Vector2, pixels: int, color := WHITE, heavy := false, width := -1.0, alignment := HORIZONTAL_ALIGNMENT_LEFT) -> void:
 	draw_string((display if pixels >= 65 else bold) if heavy else font, point, text, alignment, width, pixels, color)
+
+func _figure(text: String, point: Vector2, pixels: int, color: Color) -> void:
+	draw_string(menu_digits, point, text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels, color)
 
 func _center(text: String, y: float, pixels: int, color := WHITE, heavy := false) -> void:
 	_text(text, Vector2(0, y), pixels, color, heavy, 720, HORIZONTAL_ALIGNMENT_CENTER)

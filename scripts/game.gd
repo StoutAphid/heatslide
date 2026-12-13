@@ -65,7 +65,6 @@ var revive_requested := false
 var revive_resolved: Variant = null
 var run_generation := 0
 var app_suspended := false
-var shop_selection := 0
 var shop_reward_pending := false
 var shop_reward_display := ""
 var shop_reward_poll := 0.0
@@ -750,11 +749,8 @@ func action(id: String) -> void:
 		"shop_back":
 			if mode == Mode.SHOP: mode = Mode.TITLE
 		"shop_pack0", "shop_pack1", "shop_pack2", "shop_pack3":
-			if mode == Mode.SHOP and not store.confirming:
-				shop_selection = int(id.right(1))
-		"shop_checkout":
 			if commerce_preview and mode == Mode.SHOP:
-				store.begin_preview(shop_selection)
+				store.begin_preview(int(id.right(1)))
 		"shop_confirm", "shop_cancel":
 			if commerce_preview and mode == Mode.SHOP:
 				store.finish_preview(id == "shop_confirm")

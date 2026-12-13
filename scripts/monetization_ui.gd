@@ -3,9 +3,6 @@ extends RefCounted
 const UI = preload("res://scripts/ui_style.gd")
 const Art = preload("res://scripts/art.gd")
 const Store = preload("res://scripts/store_service.gd")
-const SHOP_BACKGROUND := Color("0e171e")
-const SHOP_CARD := Color("172930")
-const PACK_TINTS := [Art.CYAN, Color("79dfb4"), Art.GOLD, Color("c6b7ff")]
 
 func revive_panel(h: Control) -> Rect2:
 	var extent := Vector2(580, 306)
@@ -73,26 +70,28 @@ func _draw_countdown(h: Control, rect: Rect2, fraction: float) -> void:
 
 func _shop_layout(h: Control) -> Dictionary:
 	var wide: bool = h.game.screen_layout.landscape
-	var extra := clampf(h.size.y - (810.0 if wide else 1280.0), 0.0, 480.0)
-	var width := 1240.0 if wide else 656.0
-	var columns := 4 if wide else 2
-	var gap := 16.0
-	var pack_width := (width - gap * (columns - 1)) / columns
-	var pack_height := (220.0 if wide else 245.0) + extra * 0.18
-	var top := (48.0 if wide else 47.0) + extra * 0.15
+	var width := minf(h.size.x - 96, 1520)
 	var left := (h.size.x - width) * 0.5
-	var reward := Rect2(left, top + 108, width, 147 if wide else 184)
+	var columns := 4 if wide else 2
+	var gap := 20.0
+	var pack_width := (width - gap * (columns - 1)) / columns
+	var extra := h.size.y - (810.0 if wide else 1280.0)
+	var reward := Rect2(left, (208 if wide else 284) + extra * 0.28, width, (114 if wide else 148) + extra * 0.13)
+	var first_y := reward.end.y + (85 if wide else 102) + extra * 0.06
+	var footer := Rect2(left, h.size.y - 101 - extra * 0.06, width, 82)
+	var pack_height := (footer.position.y - first_y - (20 if wide else 40)) / (1 if wide else 2)
 	var packs: Array[Rect2] = []
+	var prices: Array[Rect2] = []
 	for i in Store.CREDIT_PACKS.size():
 		var x := left + (i % columns) * (pack_width + gap)
-		var y := reward.end.y + 71.0 + floori(float(i) / columns) * (pack_height + gap)
-		packs.append(Rect2(x, y, pack_width, pack_height))
-	var footer := Rect2(left, packs.back().end.y + 24, width, 105 if wide else 150)
+		var y := first_y + floori(float(i) / columns) * (pack_height + gap)
+		var card := Rect2(x, y, pack_width, pack_height)
+		packs.append(card)
+		prices.append(Rect2(x + 24, card.end.y - 98, pack_width - 48, 76))
 	return {
-		"wide": wide, "origin": Vector2(left, top), "reward": reward, "packs": packs, "footer": footer,
-		"back": Rect2(left, top, 64, 61), "wallet": Rect2(left + width - 228, top, 228, 65),
-		"watch": Rect2(reward.end.x - 254, reward.get_center().y - 33, 231, 66),
-		"checkout": Rect2(footer.end.x - 380, footer.position.y + 19, 358, 67) if wide else Rect2(left + 18, footer.end.y - 81, width - 36, 65),
+		"wide": wide, "reward": reward, "packs": packs, "prices": prices, "footer": footer,
+		"back": Rect2(left - 12, 24, 138, 72), "wallet": Rect2(left + width - 222, 28, 222, 64),
+		"watch": Rect2(reward.end.x - 257, reward.get_center().y - 42, 231, 84),
 	}
 
 func refresh_shop(h: Control) -> void:
@@ -107,120 +106,64 @@ func refresh_shop(h: Control) -> void:
 		h._button("shop_confirm", Rect2(box.position + Vector2(30, 194), Vector2(box.size.x - 60, 67)), "CONFIRM TEST PURCHASE", true)
 		h._button("shop_cancel", Rect2(box.position + Vector2(30, 274), Vector2(box.size.x - 60, 64)), "CANCEL")
 		return
-	h._button("shop_back", layout.back, "<")
+	h._button("shop_back", layout.back, "‹ Back")
+	h._clear_button_surface("shop_back")
 	h.buttons.shop_back.tooltip_text = "Back to title"
 	var status: String = game.daily_shop_status()
 	var captions := {"ready": "WATCH AD", "claimed": "CLAIMED TODAY", "loading": "LOADING AD", "unavailable": "RETRY AD", "showing": "OPENING AD"}
-	h._button("shop_daily_reward", layout.watch, captions[status], false, status not in ["ready", "unavailable"], status == "ready")
+	h._button("shop_daily_reward", layout.watch, captions[status], status in ["ready", "unavailable"], status not in ["ready", "unavailable"])
+	h.buttons.shop_daily_reward.add_theme_font_size_override("font_size", 29 if status == "ready" else 24)
 	h.buttons.shop_daily_reward.tooltip_text = "Watch an ad to earn %d CR" % Store.DAILY_REWARD_CREDITS if status == "ready" else ""
 	for i in Store.CREDIT_PACKS.size():
 		var id := "shop_pack%d" % i
-		h._button(id, layout.packs[i], "")
-		h._clear_button_surface(id)
-		h.buttons[id].tooltip_text = "%d CR for US%s (test pack)" % [Store.CREDIT_PACKS[i].credits, Store.CREDIT_PACKS[i].usd]
-	h._button("shop_checkout", layout.checkout, "TEST CHECKOUT  /  US" + Store.CREDIT_PACKS[game.shop_selection].usd, true)
+		var pack: Dictionary = Store.CREDIT_PACKS[i]
+		h._button(id, layout.prices[i], pack.usd, true)
+		h.buttons[id].add_theme_font_size_override("font_size", 36)
+		h.buttons[id].tooltip_text = "%d CR for US%s (test pack)" % [pack.credits, pack.usd]
 
 func draw_shop(h: Control) -> void:
 	var game: Node2D = h.game
 	var layout := _shop_layout(h)
-	var origin: Vector2 = layout.origin
-	h._menu_background(SHOP_BACKGROUND)
-	Art.polygon(h, [Vector2(0, 0), Vector2(h.size.x, 0), Vector2(h.size.x, h.size.y * 0.64), Vector2(0, h.size.y * 0.84)], Color("111f27"))
-	h._text("Credit shop", origin + Vector2(84, 40), 48, Art.WHITE, true)
-	h._text("Test purchases • no charges", origin + Vector2(86, 70), 19, UI.MUTED)
-	h._wallet(layout.wallet, game.progress.credits, "CR", "WALLET")
-	_draw_reward(h, layout)
-	h._text("Credit packs", Vector2(origin.x, layout.reward.end.y + 50.0), 34, Art.WHITE, true)
+	var reward: Rect2 = layout.reward
+	var left := reward.position.x
+	h._menu_background(UI.BACKGROUND)
+	h._wallet(layout.wallet, game.progress.credits)
+	var heading := lerpf(96, reward.position.y, 0.46 if layout.wide else 0.53)
+	h._text("Credit shop", Vector2(left, heading), 57 if layout.wide else 72, Art.WHITE, true)
+	h._text("For cars, packages and environments.", Vector2(left + 2, lerpf(96, reward.position.y, 0.82)), 28, UI.MUTED)
+	Art.rounded(h, reward, UI.PANEL, 16)
+	var mid := reward.get_center().y
+	h.draw_texture_rect(Art.COIN, Rect2(left + 26, mid - 37, 40, 40), false)
+	h._figure("+%d CR" % Store.DAILY_REWARD_CREDITS, Vector2(left + 79, mid - 2), 45, Art.GOLD)
+	var label := "Back tomorrow" if game.daily_shop_status() == "claimed" else "Once per day"
+	h._text(label, Vector2(left + 28, mid + 36), 25, UI.MUTED)
+	var first: Rect2 = layout.packs[0]
+	h._text("Credit packs", Vector2(left, first.position.y - 28), 39, Art.WHITE, true)
 	for i in Store.CREDIT_PACKS.size():
-		_draw_pack(h, layout.packs[i], i, i == game.shop_selection)
+		_draw_pack(h, layout.packs[i], i)
 	var footer: Rect2 = layout.footer
-	Art.rounded(h, footer, SHOP_CARD, 14, UI.BORDER)
-	var wallet := Rect2(footer.position + Vector2(18, 12 if not layout.wide else 20), Vector2(226, 49 if not layout.wide else 65))
-	h._wallet(wallet, game.store.preview_balance, "CR", "TEST BALANCE")
-	if not game.store.preview_message.is_empty():
-		h._text(game.store.preview_message, wallet.end + Vector2(20, -18), 22, Art.CYAN, true, 320)
+	if game.store.preview_message.is_empty() and game.store.preview_balance == 0:
+		_center(h, footer, "Test purchases in USD · No charges", 50, 25, UI.MUTED, false)
+	else:
+		_center(h, footer, game.store.preview_message, 28, 23, Art.CYAN)
+		_center(h, footer, "Test balance   %s CR   ·   No charges" % h.format_score(game.store.preview_balance), 63, 23, UI.MUTED, false)
 	if game.ads.simulation_open() or game.store.confirming:
 		_draw_shop_modal(h)
 
-func _draw_reward(h: Control, layout: Dictionary) -> void:
-	var reward: Rect2 = layout.reward
-	Art.rounded(h, reward, Color("17343c"), 18, Color("417477"))
-	var divider := reward.position + Vector2(0, 24)
-	h.draw_line(divider, Vector2(divider.x, reward.end.y - 24), Art.CYAN, 4, true)
-	var mid := reward.get_center().y
-	var caption_x := reward.position.x + 151.0
-	var art_center := Vector2(reward.position.x + 79, mid + 10)
-	_draw_pack_art(h, art_center, 1, 0.64)
-	h._text("Daily reward", Vector2(caption_x, mid - 18), 28, Art.WHITE, true)
-	h._text("+%d CR" % Store.DAILY_REWARD_CREDITS, Vector2(caption_x, mid + 24), 45, Art.CYAN, true)
-	var label := "Back tomorrow" if h.game.daily_shop_status() == "claimed" else "Once per day"
-	h._text(label, Vector2(caption_x, mid + 51), 20, UI.MUTED)
-	if layout.wide:
-		for i in 4:
-			var point := Vector2(reward.position.x + 580 + i * 54, mid)
-			h.draw_polyline(PackedVector2Array([point + Vector2(-27, -30), point + Vector2(0, 0), point + Vector2(-27, 30)]), Color(Art.CYAN, 0.19 - i * 0.036), 3, true)
+func _draw_pack(h: Control, rect: Rect2, index: int) -> void:
+	UI.panel(h, rect)
+	var area := rect.size.y - 98
+	for i in index + 1:
+		var center := rect.position + Vector2(49 + i * 32, area * 0.31 + (i % 2) * -7)
+		h.draw_texture_rect(Art.COIN, Rect2(center - Vector2(25, 25), Vector2(50, 50)), false)
+	h._figure("%s CR" % h.format_score(Store.CREDIT_PACKS[index].credits), rect.position + Vector2(24, area * 0.79), 46, Art.WHITE)
 
-func _draw_pack(h: Control, rect: Rect2, index: int, selected: bool) -> void:
-	var tint: Color = PACK_TINTS[index]
-	var pack: Dictionary = Store.CREDIT_PACKS[index]
-	var face := SHOP_CARD.lerp(tint, 0.13 if selected else 0.045)
-	Art.rounded(h, rect, face, 16, tint if selected else UI.BORDER)
-	var platform := Rect2(rect.position + Vector2(12, 12), Vector2(rect.size.x - 24, rect.size.y - 107))
-	Art.rounded(h, platform, SHOP_BACKGROUND.lerp(tint, 0.07), 11)
-	for x in range(int(platform.position.x + 20), int(platform.end.x - 5), 32):
-		h.draw_line(Vector2(x, platform.position.y + 8), Vector2(x, platform.end.y - 8), Color(tint, 0.085))
-	for y in range(int(platform.position.y + 17), int(platform.end.y - 7), 26):
-		h.draw_line(Vector2(platform.position.x + 8, y), Vector2(platform.end.x - 8, y), Color(tint, 0.085))
-	var art_center := Vector2(platform.get_center().x, platform.get_center().y + 18)
-	_draw_pack_art(h, art_center, index, clampf(platform.size.y / 140.0, 0.75, 1.14))
-	if selected:
-		var mark := rect.position + Vector2(30, 30)
-		h.draw_circle(mark, 12, tint, true, -1, true)
-		h.draw_polyline(PackedVector2Array([mark + Vector2(-5, 0), mark + Vector2(-1, 4), mark + Vector2(6, -4)]), SHOP_BACKGROUND, 2.6, true)
-	_center(h, rect, "%s CR" % h.format_score(pack.credits), rect.size.y - 53, 40, Art.WHITE)
-	_center(h, rect, "US" + pack.usd, rect.size.y - 20, 25, tint)
-
-func _draw_pack_art(h: Control, point: Vector2, index: int, scale: float) -> void:
-	var tint: Color = PACK_TINTS[index]
-	var corners := [Vector2(-80, 10), Vector2(-23, -32), Vector2(80, -10), Vector2(25, 34)]
-	var platform: Array = []
-	var shadow: Array = []
-	for corner in corners:
-		platform.append(point + corner * scale)
-		shadow.append(point + (corner + Vector2(0, 6)) * scale)
-	Art.polygon(h, shadow, Color("091012"))
-	Art.polygon(h, platform, SHOP_CARD.lerp(tint, 0.23))
-	h.draw_polyline(PackedVector2Array([platform[0], platform[3], platform[2]]), Color(tint, 0.68), 1.5, true)
-	match index:
-		0:
-			_draw_stack(h, point + Vector2(-2, 0) * scale, 3, scale)
-		1:
-			_draw_stack(h, point + Vector2(20, -9) * scale, 4, scale)
-			_draw_stack(h, point + Vector2(-20, 7) * scale, 3, scale)
-		2:
-			_draw_stack(h, point + Vector2(-29, -7) * scale, 4, scale)
-			_draw_stack(h, point + Vector2(22, -12) * scale, 5, scale)
-			_draw_stack(h, point + Vector2(4, 13) * scale, 4, scale)
-		3:
-			_draw_stack(h, point + Vector2(0, -25) * scale, 5, scale)
-			_draw_stack(h, point + Vector2(-34, -2) * scale, 5, scale)
-			_draw_stack(h, point + Vector2(33, 0) * scale, 6, scale)
-			_draw_stack(h, point + Vector2(-2, 18) * scale, 5, scale)
-
-func _draw_stack(h: Control, point: Vector2, layers: int, scale: float) -> void:
-	for i in layers:
-		var chip := point - Vector2(0, i * 7.0 * scale)
-		var rim := Rect2(chip - Vector2(21, 7) * scale, Vector2(42, 16) * scale)
-		Art.rounded(h, rim, Color("bc802f"), 7.0 * scale, Color("684313"))
-		h.draw_line(chip + Vector2(-16, 2) * scale, chip + Vector2(16, 2) * scale, Color("f1bf67"), 1.6 * scale, true)
-		var face := Rect2(chip - Vector2(23, 15) * scale, Vector2(46, 28) * scale)
-		h.draw_texture_rect(Art.COIN, face, false)
 
 func _draw_shop_modal(h: Control) -> void:
 	var game: Node2D = h.game
 	h._menu_background(Color(0.024, 0.055, 0.07, 0.82))
 	var box := _checkout(h)
-	Art.rounded(h, box, SHOP_CARD, 18, Color("5f817f"))
+	Art.rounded(h, box, UI.PANEL, 18, Color("5f817f"))
 	if game.ads.simulation_open():
 		_center(h, box, "DAILY REWARD DEMO", 70, 39, Art.WHITE)
 		_center(h, box, "+%d CR" % Store.DAILY_REWARD_CREDITS, 125, 41, Art.CYAN)
