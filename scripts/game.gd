@@ -6,6 +6,7 @@ const Progress = preload("res://scripts/progress.gd")
 const Art = preload("res://scripts/art.gd")
 const Sound = preload("res://scripts/sound.gd")
 const Ads = preload("res://scripts/ad_service.gd")
+const Analytics = preload("res://scripts/playtest_analytics.gd")
 const Store = preload("res://scripts/store_service.gd")
 const Hud = preload("res://scripts/hud.gd")
 const Tutorial = preload("res://scripts/tutorial.gd")
@@ -36,6 +37,8 @@ var world := World.new()
 var pursuit := Pursuit.new()
 var player := Vehicle.new()
 var ads := Ads.new()
+var analytics := Analytics.new()
+var fatal_contact := "unknown"
 var store := Store.new()
 var powers := Powerups.new()
 var sound: Node
@@ -130,6 +133,8 @@ func _ready() -> void:
 	capture_mode = OS.has_feature("editor") and OS.has_feature("windows") and "--capture" in OS.get_cmdline_user_args()
 	if not test_mode and not capture_mode:
 		progress.load_save()
+		analytics.setup()
+		analytics.earned(self, progress.startup_job_credits, "jobs_rollover")
 		rng.randomize()
 	else:
 		rng.seed = 76019
@@ -201,6 +206,7 @@ func start_run(practice := false, short_intro := false) -> void:
 	_sync_daily_jobs()
 	if not practice: ads.prepare_rewarded()
 	run_generation += 1
+	fatal_contact = "unknown"
 	revive_requested = false
 	revive_resolved = null
 	mode = Mode.PLAYING
@@ -260,6 +266,7 @@ func start_run(practice := false, short_intro := false) -> void:
 	trail_connected = false
 	trail_left = 0.0
 	lesson.reset(practice, short_intro)
+	analytics.start(self)
 	camera += practice_camera_offset()
 	pinned_time = 0.0
 	drift_exit_charge = 0.0
@@ -277,6 +284,7 @@ func _update_game(delta: float) -> void:
 	left_right_hint_left = maxf(0.0, left_right_hint_left - delta)
 	if tutorial < 0:
 		elapsed += delta
+		if analytics.enabled: analytics.drive_time(elapsed)
 	# Let learners inspect a successful scoring action before Continue.
 	if tutorial < 0 or lesson.phase != 3:
 		combo_left = maxf(0.0, combo_left - delta)
@@ -322,7 +330,7 @@ func _update_game(delta: float) -> void:
 				_award(125.0, "TAKEDOWN", event.pos)
 			if tutorial >= 0: lesson.on_crash(self, event.scored)
 		elif event.kind == "contact":
-			var outcome := _damage()
+			var outcome := _damage("pursuer")
 			if tutorial >= 0: lesson.on_contact(self, outcome)
 			_crash_effect(event.pos, false)
 			if outcome in ["nitro", "shield"]:
@@ -363,7 +371,7 @@ func _resolve_scenery(delta: float) -> void:
 		var impact: float = maxf(0.0, -player.velocity.dot(normal))
 		if player.forward().dot(normal) < -0.65: pushing = true
 		if impact > 155.0:
-			_damage()
+			_damage("obstacle")
 		elif player.scrape_cooldown <= 0.0:
 			player.velocity *= 0.85
 			player.scrape_cooldown = 0.2
@@ -375,10 +383,10 @@ func _resolve_scenery(delta: float) -> void:
 	if pinned_time > 0.7 and tutorial < 0:
 		show_hint("TURN AWAY FROM THE BARRIER", 0.3)
 	if pinned_time > 1.7 and player.invulnerable <= 0:
-		_damage()
+		_damage("pinned")
 		pinned_time = 0.0
 
-func _damage() -> String:
+func _damage(source := "unknown") -> String:
 	if tutorial >= 0:
 		if tutorial == Tutorial.Step.LIVES and lesson.phase == 2:
 			pass
@@ -402,6 +410,7 @@ func _damage() -> String:
 		sound.play("damage")
 		show_hint("ONE HIT LEFT. KEEP MOVING.", 2.0)
 		if outcome == "wreck" and tutorial < 0:
+			fatal_contact = source
 			offer_wreck_revive()
 	elif outcome == "shield":
 		_job_event("shield_saves")
@@ -433,6 +442,8 @@ func _chain() -> void:
 	combo_left = 4.0
 
 func _award(amount: float, label: String, point: Vector2) -> void:
+	if tutorial < 0 and label == "TAKEDOWN" and takedowns == 1:
+		analytics.event("first_run_takedown", {"time_ms": roundi(elapsed * 1000)})
 	if tutorial < 0 or tutorial in [Tutorial.Step.CLOSE_CALL, Tutorial.Step.BAIT]:
 		score += amount * multiplier
 		_popup(label + " +" + str(int(amount * multiplier)), point, Art.GOLD)
@@ -519,11 +530,15 @@ func _update_pickup(delta: float) -> void:
 
 func offer_wreck_revive() -> void:
 	if mode != Mode.PLAYING or tutorial >= 0: return
+	analytics.drive_time(elapsed, true)
+	analytics.event("wreck", {"cause": fatal_contact, "revived": int(revived), "map_id": run_environment_id})
 	if revived or not ads.available():
+		if not revived: analytics.event("reward_unavailable", {"placement": "revive"})
 		ads.prepare_rewarded()
 		finish_run()
 		return
 	mode = Mode.REVIVE
+	analytics.event("reward_offer", {"placement": "revive"})
 	revive_left = REVIVE_SECONDS
 	revive_requested = false
 	revive_resolved = null
@@ -552,6 +567,10 @@ func finish_run(reason := "WRECKED.") -> void:
 	if mode not in [Mode.PLAYING, Mode.PAUSED, Mode.REVIVE] or tutorial >= 0:
 		return
 	var from_offer := mode == Mode.REVIVE
+	if from_offer:
+		var outcome := "timeout" if revive_left <= 0.0 else "declined"
+		if revive_requested: outcome = "unfulfilled"
+		analytics.event("reward_result", {"placement": "revive", "outcome": outcome})
 	mode = Mode.OVER
 	revive_requested = false
 	revive_resolved = null
@@ -559,6 +578,7 @@ func finish_run(reason := "WRECKED.") -> void:
 	death_reason = reason
 	_reset_input()
 	_settle_result()
+	analytics.finish(self, "ended" if reason == "CHASE ENDED." else fatal_contact)
 	if not from_offer: sound.play("wreck", -2)
 	hud.refresh()
 	if progress.hub_tour_step < 5: hub_guide.finish()
@@ -571,7 +591,9 @@ func _settle_result() -> void:
 	if not finished_jobs.is_empty(): sound.play("reward", -4)
 	var base := maxi(0, int(score / 20.0) + tokens * 3 + int(elapsed / 5.0))
 	result_credits = base * (2 if doubled else 1)
-	progress.credits += maxi(0, result_credits - credited)
+	var added_credits := maxi(0, result_credits - credited)
+	progress.credits += added_credits
+	analytics.earned(self, added_credits, "chase")
 	credited = result_credits
 	progress.best = maxi(progress.best, int(score))
 	progress.total_takedowns += maxi(0, takedowns - credited_takedowns)
@@ -608,7 +630,9 @@ func _record_job_progress() -> Array[int]:
 func _sync_daily_jobs() -> void:
 	var refresh := progress.current_jobs_day() > progress.jobs_day
 	if refresh and tutorial < 0 and not job_run_sequences.is_empty(): _record_job_progress()
+	var wallet := progress.credits
 	if progress.refresh_jobs():
+		analytics.earned(self, progress.credits - wallet, "jobs_rollover")
 		if mode == Mode.JOBS: hint_left = 0.0
 		job_extra.clear()
 		job_power_kinds.clear()
@@ -625,6 +649,7 @@ func reward_revive() -> void:
 	var origin := mode
 	var generation := run_generation
 	revive_requested = true
+	analytics.event("reward_tap", {"placement": "revive"})
 	var accepted := ads.request_rewarded("revive", session_time, func(granted: bool):
 		if generation != run_generation or mode != origin or not revive_requested: return
 		if origin == Mode.OVER:
@@ -649,6 +674,7 @@ func _resume_after_revive() -> void:
 	revive_requested = false
 	revive_resolved = null
 	revived = true
+	analytics.event("reward_result", {"placement": "revive", "outcome": "granted"})
 	environment_rewards.clear()
 	player.health = 1
 	player.invulnerable = 2.0
@@ -705,19 +731,29 @@ func daily_shop_status() -> String:
 func _request_shop_reward() -> void:
 	if mode != Mode.SHOP or store.confirming or daily_shop_status() != "ready": return
 	shop_reward_pending = true
+	analytics.event("reward_tap", {"placement": "shop_daily"})
 	var accepted := ads.request_rewarded("shop_daily", session_time, func(granted: bool):
 		if not shop_reward_pending: return
 		shop_reward_pending = false
-		if granted and progress.claim_daily_ad(Store.DAILY_REWARD_CREDITS, not test_mode and not capture_mode) > 0:
+		var amount := progress.claim_daily_ad(Store.DAILY_REWARD_CREDITS, not test_mode and not capture_mode) if granted else 0
+		analytics.shop_result("granted" if amount > 0 else "unfulfilled")
+		if amount > 0:
+			analytics.earned(self, amount, "shop_daily")
 			sound.play("reward", -3)
 		shop_reward_display = daily_shop_status()
 		if mode == Mode.SHOP: hud.refresh())
 	if not accepted:
 		shop_reward_pending = false
+		analytics.shop_result("unfulfilled")
 		ads.prepare_rewarded()
 	shop_reward_display = daily_shop_status()
 
 func action(id: String) -> void:
+	if analytics.prompt:
+		if id in ["share_yes", "share_no"]:
+			analytics.choose(id == "share_yes")
+			hud.refresh()
+		return
 	if mode == Mode.REVIVE:
 		match id:
 			"revive_watch": reward_revive()
@@ -738,6 +774,7 @@ func action(id: String) -> void:
 		"shop":
 			if commerce_preview and mode == Mode.TITLE:
 				mode = Mode.SHOP
+				analytics.shop_entered()
 				ads.prepare_rewarded()
 				shop_reward_display = daily_shop_status()
 		"shop_daily_reward":
@@ -756,9 +793,11 @@ func action(id: String) -> void:
 				store.finish_preview(id == "shop_confirm")
 		"play": play()
 		"retry":
+			analytics.event("chase_retry")
 			ads.request_break(progress.runs, session_time, "remove_ads" in store.entitlements)
 			start_run(false)
 		"garage":
+			analytics.event("garage_open", {"from_page": Mode.keys()[mode].to_lower()})
 			mode = Mode.GARAGE
 			garage_index = car_index()
 			garage_tab = GaragePage.OVERVIEW
@@ -770,11 +809,14 @@ func action(id: String) -> void:
 			garage_tab = GaragePage.OVERVIEW
 			hint_left = 0.0
 		"settings": mode = Mode.SETTINGS
+		"privacy":
+			if mode == Mode.SETTINGS and analytics.bridge != null: analytics.prompt = true
 		"settings_back":
 			_save()
 			mode = Mode.TITLE
 		"jobs":
 			if mode in [Mode.TITLE, Mode.GARAGE, Mode.OVER]:
+				analytics.event("jobs_open")
 				_sync_daily_jobs()
 				jobs_return_mode = mode
 				mode = Mode.JOBS
@@ -791,8 +833,10 @@ func action(id: String) -> void:
 		"environment_equip":
 			if mode == Mode.ENVIRONMENTS:
 				var env_id: String = World.Environments.PLAYABLE[environment_index]
+				var before := progress.credits
 				if progress.select_environment(env_id) or progress.buy_environment(env_id):
 					_save()
+					analytics.event("map_selected", {"map_id": env_id, "spent_cr": before - progress.credits})
 					show_hint("SELECTED / " + World.Environments.definition(env_id).title, 2.0)
 		"claim0", "claim1", "claim2":
 			if mode == Mode.JOBS:
@@ -800,6 +844,7 @@ func action(id: String) -> void:
 				var paid := progress.claim_job(int(id.right(1)))
 				if paid > 0:
 					_save()
+					analytics.earned(self, paid, "job")
 					sound.play("reward", -3)
 					show_hint("+%d CR / DAILY JOB COMPLETE" % paid, 2.5)
 		"pause": toggle_pause()
@@ -814,6 +859,7 @@ func action(id: String) -> void:
 		"lesson_next":
 			lesson.next(self)
 		"skip":
+			analytics.event("tutorial_skip", {"lesson_step": tutorial})
 			progress.learned = true
 			_save()
 			start_run(false)
@@ -872,14 +918,18 @@ func action(id: String) -> void:
 			elif progress.buy_car(spec):
 				sound.play("reward", -3)
 				_save()
+				analytics.event("car_bought", {"car_id": spec.id, "cars_owned": progress.owned.size(), "spent_cr": spec.cost})
+				if progress.owned.size() == 2: analytics.event("second_car_bought", {"car_id": spec.id, "completed_runs": progress.runs})
 				show_hint("NEW KEYS. NEW TROUBLE.", 2.0)
 			else:
 				show_hint("NEED " + str(maxi(0, spec.cost - progress.credits)) + " MORE CREDITS", 2.0)
 		"upgrade0", "upgrade1", "upgrade2":
 			var track := int(id.right(1))
+			var before := progress.credits
 			if progress.upgrade(CARS[garage_index].id, track):
 				garage_package = track
 				_save()
+				analytics.event("package_bought", {"car_id": CARS[garage_index].id, "package_slot": track, "spent_cr": before - progress.credits})
 				sound.play("reward", -5)
 			else:
 				show_hint("EARN CREDITS IN THE CHASE", 1.6)
@@ -889,6 +939,7 @@ func action(id: String) -> void:
 
 func toggle_pause() -> void:
 	if mode == Mode.PLAYING:
+		if tutorial < 0: analytics.drive_time(elapsed, true)
 		mode = Mode.PAUSED
 	elif mode == Mode.PAUSED:
 		_save()
@@ -973,6 +1024,11 @@ func _on_screen_changed() -> void:
 	queue_redraw()
 
 func go_back() -> void:
+	if analytics.prompt:
+		if mode == Mode.TITLE: analytics.choose(false)
+		else: analytics.prompt = false
+		hud.refresh()
+		return
 	if hud != null and hud.milestone.visible:
 		hud.milestone.dismiss()
 		return
@@ -1052,6 +1108,7 @@ func _notification(what: int) -> void:
 		get_tree().quit()
 
 func suspend_for_background() -> void:
+	analytics.background(self)
 	app_suspended = true
 	if sound != null: sound.set_suspended(true)
 	if mode == Mode.PLAYING: toggle_pause()

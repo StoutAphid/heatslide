@@ -62,6 +62,7 @@ func dismiss(accept := false) -> void:
 			g.mode = g.Mode.ENVIRONMENTS
 			g.environment_index = g.World.Environments.PLAYABLE.find("tidebreak_docks")
 		else:
+			g.analytics.event("garage_open", {"from_page": "upgrade_prompt"})
 			g.mode = g.Mode.GARAGE
 			g.garage_index = car
 			g.garage_tab = g.GaragePage.PACKAGES

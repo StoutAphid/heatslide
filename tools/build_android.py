@@ -11,6 +11,7 @@ import os
 import re
 import secrets
 import subprocess
+import tempfile
 
 PROJECT = Path(__file__).resolve().parents[1]
 TOOLS = PROJECT.parent / '.android-tools'
@@ -24,13 +25,43 @@ def run(command, env):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--flavor', choices=('offline', 'preview', 'google-demo'), default='offline')
-    flavor = parser.parse_args().flavor
+    parser.add_argument('--flavor', choices=('offline', 'preview', 'google-demo', 'playtest'), default='offline')
+    parser.add_argument('--firebase-config', type=Path, help='Android client google-services.json for the playtest only')
+    parser.add_argument('--check-only', action='store_true', help='Build and verify a disposable playtest APK with inert fixture data')
+    args = parser.parse_args()
+    if args.check_only and (args.flavor != 'playtest' or args.firebase_config):
+        parser.error('--check-only is for the playtest without a real Firebase config')
+    if args.firebase_config and args.flavor != 'playtest':
+        parser.error('Firebase is exclusive to the private playtest')
+    if args.check_only:
+        with tempfile.TemporaryDirectory(dir=PROJECT / 'qa') as scratch:
+            fixture = Path(scratch) / 'google-services.json'
+            fixture.write_text(json.dumps({
+                'project_info': {'project_number': '000000000000', 'project_id': 'heatslide-build-check'},
+                'client': [{'client_info': {'mobilesdk_app_id': '1:000000000000:android:0000000000000000',
+                                            'android_client_info': {'package_name': 'com.stoutaphid.heatslide'}},
+                            'api_key': [{'current_key': 'build-check-only'}]}],
+                'configuration_version': '1',
+            }), encoding='utf-8')
+            build(args.flavor, fixture, Path(scratch))
+        print('Check only. No installable playtest was exported to the exports folder.')
+    else:
+        build(args.flavor, args.firebase_config, PROJECT / 'exports')
+
+
+def build(flavor, firebase_config, output):
     preset, apk = {
         'offline': ('Android Test', 'HEATSLIDE-test.apk'),
         'preview': ('Android Commerce Preview', 'HEATSLIDE-commerce-preview.apk'),
         'google-demo': ('Android Google Demo', 'HEATSLIDE-google-demo.apk'),
+        'playtest': ('Android Private Playtest', 'HEATSLIDE-playtest.apk'),
     }[flavor]
+    if flavor == 'playtest':
+        from prepare_android_demo import CONFIG, checked_config
+        firebase_config = firebase_config or Path.home() / 'Downloads/google-services.json'
+        checked_config(firebase_config)
+        if CONFIG.exists():
+            raise SystemExit('An existing google-services.json is in the generated template. Move it out before building.')
     ready = TOOLS / 'ready.json'
     if not ready.exists(): raise SystemExit('Run python tools/setup_android.py first.')
     config = json.loads(ready.read_text(encoding='utf-8'))
@@ -69,16 +100,28 @@ def main():
         backup = TOOLS / 'editor-settings-before-android.tres'
         if not backup.exists(): backup.write_text(original, encoding='utf-8')
         preferences.write_text(settings, encoding='utf-8')
-    if flavor == 'google-demo':
+    environment.pop('HEATSLIDE_PLAYTEST_CONFIG', None)
+    if flavor in ('google-demo', 'playtest'):
         environment['GRADLE_USER_HOME'] = str(TOOLS / 'gradle-home')
-        run([os.sys.executable, 'tools/prepare_android_demo.py'], environment)
-    (PROJECT / 'exports').mkdir(exist_ok=True)
+    output.mkdir(exist_ok=True)
     run([GODOT, '--headless', '--path', '.', '--script', 'tools/build_android_icons.gd', '--log-file', 'qa/android-icons.log'], environment)
     run([GODOT, '--headless', '--editor', '--path', '.', '--import', '--log-file', 'qa/android-import.log', '--quiet'], environment)
-    run([GODOT, '--headless', '--path', '.', '--export-debug', preset,
-         f'exports/{apk}', '--log-file', f'qa/android-export-{flavor}.log'], environment)
-    run([os.sys.executable, PROJECT / 'tools/verify_android.py', '--flavor', flavor], environment)
-    print('Ready:', PROJECT / 'exports' / apk)
+    prepare = [os.sys.executable, 'tools/prepare_android_demo.py']
+    try:
+        if flavor == 'playtest':
+            environment['HEATSLIDE_PLAYTEST_CONFIG'] = str(firebase_config.resolve())
+        if flavor in ('google-demo', 'playtest'):
+            run(prepare, environment)
+        run([GODOT, '--headless', '--path', '.', '--export-debug', preset,
+             (output / apk).as_posix(), '--log-file', f'qa/android-export-{flavor}.log'], environment)
+        run([os.sys.executable, PROJECT / 'tools/verify_android.py', '--flavor', flavor, '--folder', output], environment)
+    finally:
+        if flavor == 'playtest':
+            environment.pop('HEATSLIDE_PLAYTEST_CONFIG', None)
+            CONFIG.unlink(missing_ok=True)
+            run(prepare, environment)
+    if output == PROJECT / 'exports':
+        print('Ready:', output / apk)
 
 
 if __name__ == '__main__': main()

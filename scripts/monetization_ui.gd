@@ -110,6 +110,7 @@ func refresh_shop(h: Control) -> void:
 	h._clear_button_surface("shop_back")
 	h.buttons.shop_back.tooltip_text = "Back to title"
 	var status: String = game.daily_shop_status()
+	game.analytics.shop_status(status)
 	var captions := {"ready": "WATCH AD", "claimed": "CLAIMED TODAY", "loading": "LOADING AD", "unavailable": "RETRY AD", "showing": "OPENING AD"}
 	h._button("shop_daily_reward", layout.watch, captions[status], status in ["ready", "unavailable"], status not in ["ready", "unavailable"])
 	h.buttons.shop_daily_reward.add_theme_font_size_override("font_size", 29 if status == "ready" else 24)

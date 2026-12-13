@@ -88,6 +88,7 @@ func enter(game: Node2D, next_step: int) -> void:
 		game.tutorial_target = Vector2(0, -310)
 		game.world.practice_obstacles.append({"rect": Rect2(-64, -358, 128, 96), "kind": 100, "family": "timber", "tone": 0.0, "variant": 0, "code": 1})
 	if step == Step.DONE:
+		game.analytics.event("tutorial_complete")
 		game.progress.learned = true
 		game._save()
 	game.hud.refresh()

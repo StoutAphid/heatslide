@@ -61,6 +61,7 @@ func _ready() -> void:
 	menu_digits.generate_mipmaps = true
 	var ids := ["play", "retry", "garage", "home", "pause", "resume", "end", "help", "skip", "sound", "effects", "equip", "settings", "settings_back", "garage_packages", "garage_mastery", "lesson_try", "lesson_next", "jobs", "jobs_back", "claim0", "claim1", "claim2", "control0", "control1", "control2", "garage_guide", "bait_practice"]
 	ids.append_array(["garage_back", "garage_prev_car", "garage_next_car"])
+	ids.append_array(["privacy", "share_yes", "share_no"])
 	ids.append_array(["livery_stock", "livery_preview", "livery_restore_stock"])
 	for i in game.CARS.size(): ids.append("car" + str(i))
 	ids.append_array(["revive_watch", "revive_close", "revive_decline", "revive_demo_finish", "shop", "shop_back", "shop_pack0", "shop_pack1", "shop_pack2", "shop_pack3", "shop_confirm", "shop_cancel", "shop_daily_reward", "shop_daily_complete", "shop_daily_close"])
@@ -248,6 +249,18 @@ func refresh() -> void:
 	milestone.refresh()
 	for button in buttons.values(): button.visible = false
 	for slider in sliders.values(): slider.visible = false
+	if game.analytics.prompt:
+		var card := _privacy_card()
+		menu_group_anchor = 0
+		_button("share_no", Rect2(card.position.x + 32, card.end.y - 114, 286, 82), "TURN OFF" if game.analytics.enabled else "NO THANKS")
+		_button("share_yes", Rect2(card.end.x - 318, card.end.y - 114, 286, 82), "KEEP ON" if game.analytics.enabled else "SHARE STATS")
+		menu_group_anchor = -1
+		queue_redraw()
+		return
+	if game.mode == game.Mode.SETTINGS and game.analytics.bridge != null:
+		var label := "ANALYTICS / " + ("ON" if game.analytics.enabled else "OFF")
+		var rect := Rect2(size.x - 324, 15, 294, 74) if game.screen_layout.landscape else Rect2(376, 168, 288, 78)
+		_button("privacy", rect, label)
 	if game.mode == game.Mode.REVIVE:
 		monetization_ui.refresh_revive(self)
 		queue_redraw()
@@ -377,6 +390,9 @@ func _wallet(rect: Rect2, value: int, suffix := "CR", label := "", pulse := 0.0)
 func _draw() -> void:
 	if game == null or font == null: return
 	draw_set_transform(Vector2.ZERO)
+	if game.analytics.prompt:
+		_draw_privacy()
+		return
 	if game.mode == game.Mode.REVIVE:
 		if game.screen_layout.landscape: wide_ui.live(self)
 		else: _live()
@@ -405,6 +421,27 @@ func _draw() -> void:
 		game.Mode.SETTINGS: _settings()
 		game.Mode.JOBS: _jobs()
 	draw_set_transform(Vector2.ZERO)
+
+func _privacy_card() -> Rect2:
+	var extent := Vector2(660, 534)
+	return Rect2((size - extent) / 2, extent)
+
+func _draw_privacy() -> void:
+	_menu_background(UI.BACKGROUND)
+	var card := _privacy_card()
+	Art.rounded(self, card, UI.PANEL, 22, UI.BORDER)
+	var pos := card.position + Vector2(32, 0)
+	_text("HEATSLIDE   /   PRIVATE PLAYTEST", pos + Vector2(0, 56), 21, Art.CYAN, true)
+	_text("Share play stats?", pos + Vector2(0, 122), 48, WHITE, true)
+	var lines := [
+		"Help us tune the chase and car prices. Google",
+		"Analytics will receive play time, runs, progress,",
+		"ad choices, a random app ID, device details",
+		"and approximate region.",
+		"",
+		"Play either way. Change this in Settings anytime.",
+	]
+	for i in lines.size(): _text(lines[i], pos + Vector2(0, 184 + i * 36), 26, WHITE if i < 4 else Art.GOLD)
 
 func _live() -> void:
 	var left := -position.x / scale.x

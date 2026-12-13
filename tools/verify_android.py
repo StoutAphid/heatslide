@@ -17,14 +17,20 @@ ANDROID = '{http://schemas.android.com/apk/res/android}'
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--flavor', choices=('offline', 'preview', 'google-demo'), default='offline')
-    flavor = parser.parse_args().flavor
-    apk = PROJECT / 'exports' / {
+    parser.add_argument('--flavor', choices=('offline', 'preview', 'google-demo', 'playtest'), default='offline')
+    parser.add_argument('--folder', type=Path, default=PROJECT / 'exports')
+    args = parser.parse_args()
+    flavor = args.flavor
+    playtest = flavor == 'playtest'
+    demo = flavor in ('google-demo', 'playtest')
+    apk = args.folder / {
         'offline': 'HEATSLIDE-test.apk',
         'preview': 'HEATSLIDE-commerce-preview.apk',
         'google-demo': 'HEATSLIDE-google-demo.apk',
+        'playtest': 'HEATSLIDE-playtest.apk',
     }[flavor]
     report_name = 'android' if flavor == 'offline' else 'android-' + flavor
+    if args.folder != PROJECT / 'exports': report_name += '-fixture'
     ready = json.loads((TOOLS / 'ready.json').read_text(encoding='utf-8'))
     sdk, java = Path(ready['sdk']), Path(ready['java'])
     env = dict(os.environ, JAVA_HOME=str(java), ANDROID_HOME=str(sdk), ANDROID_SDK_ROOT=str(sdk))
@@ -42,7 +48,16 @@ def main():
     metadata = {tag.get(ANDROID + 'name'): tag.get(ANDROID + 'value') for tag in application.findall('meta-data')}
     app_id = 'com.google.android.gms.ads.APPLICATION_ID'
     plugin_id = 'org.godotengine.plugin.v2.HeatslideDemoAds'
-    if flavor == 'google-demo':
+    analytics_id = 'org.godotengine.plugin.v2.HeatslideAnalytics'
+    if playtest:
+        from prepare_android_demo import PRIVACY_FLAGS
+        assert metadata.get(analytics_id) == 'com.godot.game.HeatslideAnalytics', 'Missing analytics bridge'
+        for flag in PRIVACY_FLAGS:
+            assert metadata.get(flag) == 'false', 'Missing privacy default: ' + flag
+        assert 'com.google.firebase.provider.FirebaseInitProvider' in result.stdout, 'Missing Firebase initialization'
+    else:
+        assert analytics_id not in metadata and 'FirebaseInitProvider' not in result.stdout, 'Unexpected Firebase SDK'
+    if demo:
         assert metadata.get(app_id) == 'ca-app-pub-3940256099942544~3347511713', 'Only the Google demo app ID is allowed'
         assert metadata.get(plugin_id) == 'com.godot.game.HeatslideDemoAds', 'Missing demo plugin'
         assert application.get(ANDROID + 'debuggable') == 'true', 'Google demo APK must be debug-only'
@@ -76,13 +91,15 @@ def main():
         names = archive.namelist()
         config = archive.read('assets/project.binary')
         assert (b'commerce_preview' in config) == (flavor != 'offline'), 'Incorrect commerce feature'
-        assert (b'google_demo_ads' in config) == (flavor == 'google-demo'), 'Incorrect demo ad feature'
+        assert (b'google_demo_ads' in config) == demo, 'Incorrect demo ad feature'
+        assert (b'playtest_analytics' in config) == playtest, 'Incorrect analytics feature'
         demo_ad_unit = b'ca-app-pub-3940256099942544/5224354917'
-        dex = (name for name in names if name.startswith('classes') and name.endswith('.dex'))
-        has_demo_unit = any(demo_ad_unit in archive.read(name) for name in dex)
-        assert has_demo_unit == (flavor == 'google-demo'), 'Google demo unit belongs only in the demo build'
+        dex = [name for name in names if name.startswith('classes') and name.endswith('.dex')]
+        assert any(demo_ad_unit in archive.read(name) for name in dex) == demo, 'Wrong demo ad build'
+        assert any(b'Lcom/godot/game/HeatslideAnalytics;' in archive.read(name) for name in dex) == playtest
         prefixes = tuple('assets/' + p + '/' for p in ('qa', 'tests', 'tools', 'mockups', 'export_templates', 'exports'))
         private = [n for n in names if n.startswith(prefixes) or n.endswith('.keystore')
+                   or 'google-services' in n or 'firebase-adminsdk' in n
                    or n.endswith(('heatslide_v1.cfg', 'export_credentials.cfg', 'debug-credentials.json'))]
         private += [n for n in names if '/playtest/' in n or n.endswith('journal.jsonl')
                     or 'playtest-log-fixture-' in n or 'playtest-native-fixture-' in n
