@@ -35,7 +35,8 @@ func start(g: Node2D) -> void:
 		event("tutorial_begin")
 		return
 	var fields := {"car_id": g.run_car_id, "map_id": g.run_environment_id,
-		"controls": g.progress.control_mode, "run_number": g.progress.runs + 1}
+		"controls": g.progress.control_mode, "run_number": g.progress.runs + 1,
+		"entry_kind": g.reminders.origin, "reminders_on": int(g.reminders.status == "on")}
 	if not _first_run and g.progress.runs == 0:
 		_first_run = true
 		event("first_chase", fields)

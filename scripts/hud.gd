@@ -62,6 +62,7 @@ func _ready() -> void:
 	var ids := ["play", "retry", "garage", "home", "pause", "resume", "end", "help", "skip", "sound", "effects", "equip", "settings", "settings_back", "garage_packages", "garage_mastery", "lesson_try", "lesson_next", "jobs", "jobs_back", "claim0", "claim1", "claim2", "control0", "control1", "control2", "garage_guide", "bait_practice"]
 	ids.append_array(["garage_back", "garage_prev_car", "garage_next_car"])
 	ids.append_array(["privacy", "share_yes", "share_no"])
+	ids.append_array(["reminders", "reminder_cancel", "reminder_change"])
 	ids.append_array(["livery_stock", "livery_preview", "livery_restore_stock"])
 	for i in game.CARS.size(): ids.append("car" + str(i))
 	ids.append_array(["revive_watch", "revive_close", "revive_decline", "revive_demo_finish", "shop", "shop_back", "shop_pack0", "shop_pack1", "shop_pack2", "shop_pack3", "shop_confirm", "shop_cancel", "shop_daily_reward", "shop_daily_complete", "shop_daily_close"])
@@ -257,10 +258,22 @@ func refresh() -> void:
 		menu_group_anchor = -1
 		queue_redraw()
 		return
-	if game.mode == game.Mode.SETTINGS and game.analytics.bridge != null:
-		var label := "ANALYTICS / " + ("ON" if game.analytics.enabled else "OFF")
-		var rect := Rect2(size.x - 324, 15, 294, 74) if game.screen_layout.landscape else Rect2(376, 168, 288, 78)
-		_button("privacy", rect, label)
+	if game.mode == game.Mode.SETTINGS and game.analytics.bridge != null and not game.reminders.prompt:
+		_privacy_button()
+	if game.mode == game.Mode.SETTINGS and game.reminders.bridge != null:
+		if game.reminders.prompt:
+			var rect := _reminder_card()
+			var on: bool = game.reminders.status == "on"
+			var blocked: bool = game.reminders.status == "blocked"
+			menu_group_anchor = 0
+			_button("reminder_cancel", Rect2(rect.position.x + 32, rect.end.y - 112, 284, 80), "DONE" if on else "NOT NOW")
+			_button("reminder_change", Rect2(rect.end.x - 316, rect.end.y - 112, 284, 80), "TURN OFF" if on else ("TRY AGAIN" if blocked else "TURN ON"), not on)
+			menu_group_anchor = -1
+			queue_redraw()
+			return
+		var caption: String = {"on": "ON", "off": "OFF", "blocked": "BLOCKED", "pending": "WAITING"}.get(game.reminders.status, "OFF")
+		var area := Rect2(40, size.y - 224, 644, 80) if game.screen_layout.landscape else Rect2(56, 1024, 608, 82)
+		_button("reminders", area, "REMINDERS   /   " + caption, false, game.reminders.status == "pending")
 	if game.mode == game.Mode.REVIVE:
 		monetization_ui.refresh_revive(self)
 		queue_redraw()
@@ -323,6 +336,11 @@ func refresh() -> void:
 			_button("play", Rect2(40, 1120, 640, 80), "START CHASE", true)
 	if game.hub_guide != null: game.hub_guide.refresh()
 	queue_redraw()
+
+func _privacy_button() -> void:
+	var label := "ANALYTICS / " + ("ON" if game.analytics.enabled else "OFF")
+	var rect := Rect2(size.x - 324, 15, 294, 74) if game.screen_layout.landscape else Rect2(376, 168, 288, 78)
+	_button("privacy", rect, label)
 
 func _clear_button_surface(id: String) -> void:
 	# Painted cards are the full mouse/touch target, with native button behaviour.
@@ -393,6 +411,9 @@ func _draw() -> void:
 	if game.analytics.prompt:
 		_draw_privacy()
 		return
+	if game.reminders.prompt:
+		_draw_reminders()
+		return
 	if game.mode == game.Mode.REVIVE:
 		if game.screen_layout.landscape: wide_ui.live(self)
 		else: _live()
@@ -422,6 +443,29 @@ func _draw() -> void:
 		game.Mode.JOBS: _jobs()
 	draw_set_transform(Vector2.ZERO)
 
+func _reminder_card() -> Rect2:
+	var extent := Vector2(660, 596)
+	return Rect2((size - extent) / 2, extent)
+
+func _draw_reminders() -> void:
+	_menu_background(UI.BACKGROUND)
+	var card := _reminder_card()
+	Art.rounded(self, card, UI.PANEL, 22, UI.BORDER)
+	var pos := card.position + Vector2(32, 0)
+	var blocked: bool = game.reminders.status == "blocked"
+	_text("NOTIFICATIONS   /   " + game.reminders.status.to_upper(), pos + Vector2(0, 54), 21, Art.CYAN, true)
+	_text("Chase reminders", pos + Vector2(0, 116), 48, WHITE, true)
+	_text("After two days away, get a quiet reminder", pos + Vector2(0, 172), 26, WHITE)
+	_text("about Daily Jobs, your next car or your best.", pos + Vector2(0, 207), 26, WHITE)
+	for i in 2:
+		var info_box := Rect2(pos + Vector2(i * 312, 244), Vector2(284, 104))
+		Art.rounded(self, info_box, UI.BACKGROUND, 13)
+		_text(["LOCAL TIME", "WEEKLY LIMIT"][i], info_box.position + Vector2(21, 33), 18, DIM, true)
+		_text(["10 AM – 9 PM", "4 reminders"][i], info_box.position + Vector2(21, 77), 32, GOLD, true)
+	var note := ["We pause after two reminders until you play.", "You can turn these off anytime."]
+	if blocked: note = ["Android has blocked reminders. Allow them", "in Android settings, then try again here."]
+	for i in 2: _text(note[i], pos + Vector2(0, 402 + i * 34), 25, WHITE)
+
 func _privacy_card() -> Rect2:
 	var extent := Vector2(660, 534)
 	return Rect2((size - extent) / 2, extent)
@@ -434,10 +478,10 @@ func _draw_privacy() -> void:
 	_text("HEATSLIDE   /   PRIVATE PLAYTEST", pos + Vector2(0, 56), 21, Art.CYAN, true)
 	_text("Share play stats?", pos + Vector2(0, 122), 48, WHITE, true)
 	var lines := [
-		"Help us tune the chase and car prices. Google",
-		"Analytics will receive play time, runs, progress,",
-		"ad choices, a random app ID, device details",
-		"and approximate region.",
+		"Help us tune the chase and prices. Google",
+		"Analytics receives runs, play time, progress,",
+		"ad and reminder choices, a random app ID,",
+		"device details and approximate region.",
 		"",
 		"Play either way. Change this in Settings anytime.",
 	]

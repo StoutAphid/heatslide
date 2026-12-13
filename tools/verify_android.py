@@ -49,14 +49,23 @@ def main():
     app_id = 'com.google.android.gms.ads.APPLICATION_ID'
     plugin_id = 'org.godotengine.plugin.v2.HeatslideDemoAds'
     analytics_id = 'org.godotengine.plugin.v2.HeatslideAnalytics'
+    reminders_id = 'org.godotengine.plugin.v2.HeatslideReminders'
+    receiver = next((tag for tag in application.findall('receiver')
+                     if tag.get(ANDROID + 'name') == 'com.godot.game.ReminderReceiver'), None)
+    reminder_permissions = {'android.permission.POST_NOTIFICATIONS', 'android.permission.RECEIVE_BOOT_COMPLETED'}
     if playtest:
         from prepare_android_demo import PRIVACY_FLAGS
         assert metadata.get(analytics_id) == 'com.godot.game.HeatslideAnalytics', 'Missing analytics bridge'
         for flag in PRIVACY_FLAGS:
             assert metadata.get(flag) == 'false', 'Missing privacy default: ' + flag
         assert 'com.google.firebase.provider.FirebaseInitProvider' in result.stdout, 'Missing Firebase initialization'
+        assert metadata.get(reminders_id) == 'com.godot.game.HeatslideReminders', 'Missing reminder bridge'
+        assert receiver is not None and receiver.get(ANDROID + 'exported') == 'false', 'Receiver must be private'
+        assert receiver.get(ANDROID + 'enabled') == 'false', 'Reminder receiver must be off until opt-in'
+        assert reminder_permissions <= set(permissions), 'Missing local reminder permissions'
     else:
         assert analytics_id not in metadata and 'FirebaseInitProvider' not in result.stdout, 'Unexpected Firebase SDK'
+        assert reminders_id not in metadata and receiver is None, 'Unexpected reminder plugin'
     if demo:
         assert metadata.get(app_id) == 'ca-app-pub-3940256099942544~3347511713', 'Only the Google demo app ID is allowed'
         assert metadata.get(plugin_id) == 'com.godot.game.HeatslideDemoAds', 'Missing demo plugin'
@@ -67,6 +76,7 @@ def main():
             'android.permission.WAKE_LOCK',
             'com.stoutaphid.heatslide.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION',
         }
+        if playtest: allowed_permissions.update(reminder_permissions)
         assert 'android.permission.INTERNET' in permissions
         assert set(permissions) <= allowed_permissions, 'Unexpected demo APK permissions: ' + str(permissions)
     else:
@@ -93,10 +103,23 @@ def main():
         assert (b'commerce_preview' in config) == (flavor != 'offline'), 'Incorrect commerce feature'
         assert (b'google_demo_ads' in config) == demo, 'Incorrect demo ad feature'
         assert (b'playtest_analytics' in config) == playtest, 'Incorrect analytics feature'
+        assert (b'local_reminders' in config) == playtest, 'Incorrect local reminders feature'
+        if playtest:
+            from prepare_android_demo import checked_config
+            source = Path(env.get('HEATSLIDE_PLAYTEST_CONFIG', PROJECT / 'backups/google-services.json'))
+            data = checked_config(source, args.folder != PROJECT / 'exports' and env.get('HEATSLIDE_CONFIG_FIXTURE') == '1')
+            client = next(c for c in data['client'] if
+                          c['client_info']['android_client_info']['package_name'] == manifest.get('package'))
+            resources = archive.read('resources.arsc')
+            for value in (data['project_info']['project_id'], client['client_info']['mobilesdk_app_id'],
+                          client['api_key'][0]['current_key'], 'ic_heatslide_reminder'):
+                assert value.encode() in resources or value.encode('utf-16le') in resources, 'Missing playtest resource'
+            print('Verified Android client, Firebase project resources, consent defaults and private reminder receiver.')
         demo_ad_unit = b'ca-app-pub-3940256099942544/5224354917'
         dex = [name for name in names if name.startswith('classes') and name.endswith('.dex')]
         assert any(demo_ad_unit in archive.read(name) for name in dex) == demo, 'Wrong demo ad build'
         assert any(b'Lcom/godot/game/HeatslideAnalytics;' in archive.read(name) for name in dex) == playtest
+        assert any(b'Lcom/godot/game/HeatslideReminders;' in archive.read(name) for name in dex) == playtest
         prefixes = tuple('assets/' + p + '/' for p in ('qa', 'tests', 'tools', 'mockups', 'export_templates', 'exports'))
         private = [n for n in names if n.startswith(prefixes) or n.endswith('.keystore')
                    or 'google-services' in n or 'firebase-adminsdk' in n

@@ -86,6 +86,8 @@ func draw(h: Control) -> void:
 	var layout := _layout(h, results)
 	h._menu_background(UI.BACKGROUND)
 	h._wallet(layout.wallet, g.progress.credits)
+	if not results and g.commerce_preview and g.shop_reward_display == "ready":
+		h.draw_circle(layout.shop.position + Vector2(104, 20), 7, Art.CYAN, true, -1, true)
 	var hero: Rect2 = layout.hero
 	var left: float = layout.left
 	if results:

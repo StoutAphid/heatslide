@@ -17,6 +17,14 @@ FIREBASE = """    debugImplementation platform('com.google.firebase:firebase-bom
 """
 CONFIG = BUILD / 'src/standardDebug/google-services.json'
 ANALYTICS_JAVA = BUILD / 'src/standardDebug/java/com/godot/game/HeatslideAnalytics.java'
+PROJECT_ID = os.environ.get('HEATSLIDE_FIREBASE_PROJECT', 'configure-your-project')
+PLAYTEST_SOURCES = (
+    ANALYTICS_JAVA,
+    ANALYTICS_JAVA.with_name('HeatslideReminders.java'),
+    ANALYTICS_JAVA.with_name('ReminderReceiver.java'),
+    ANALYTICS_JAVA.with_name('ReminderPolicy.java'),
+    BUILD / 'src/standardDebug/res/drawable/ic_heatslide_reminder.xml',
+)
 PRIVACY_FLAGS = (
     'firebase_analytics_collection_enabled',
     'google_analytics_adid_collection_enabled',
@@ -28,14 +36,19 @@ PRIVACY_FLAGS = (
 )
 
 
-def checked_config(path):
+def checked_config(path, fixture=False):
     if not path.is_file():
-        raise SystemExit('Download google-services.json for com.stoutaphid.heatslide to Downloads first. See docs/development.md.')
+        raise SystemExit('Save the HEATSLIDE Android client config to backups/google-services.json. See docs/development.md.')
     try:
+        if path.stat().st_size > 1024 * 1024:
+            raise ValueError
         data = json.loads(path.read_text(encoding='utf-8-sig'))
-        if 'private_key' in data or data.get('type') == 'service_account':
+        if (not isinstance(data, dict) or data.get('type') == 'service_account'
+                or any(key in json.dumps(data) for key in ('"private_key"', '"client_secret"', 'BEGIN PRIVATE KEY'))):
             raise ValueError
         info = data['project_info']
+        if info['project_id'] != ('heatslide-build-check' if fixture else PROJECT_ID):
+            raise ValueError
         client = next(c for c in data['client'] if
                       c['client_info']['android_client_info']['package_name'] == 'com.stoutaphid.heatslide')
         app_id = client['client_info']['mobilesdk_app_id']
@@ -43,7 +56,7 @@ def checked_config(path):
                 and client['api_key'][0]['current_key']):
             raise ValueError
     except (AttributeError, IndexError, KeyError, StopIteration, TypeError, ValueError):
-        raise SystemExit('Expected an Android Firebase client config for com.stoutaphid.heatslide. Never use a service account key.') from None
+        raise SystemExit(f'Expected the {PROJECT_ID} Android client config for com.stoutaphid.heatslide. Never use a service account key.') from None
     return data
 
 
@@ -58,8 +71,21 @@ def analytics_manifest():
         '{http://schemas.android.com/tools}node': 'remove',
     }))
     app = doc.getroot().find('application')
+    for permission in ('POST_NOTIFICATIONS', 'RECEIVE_BOOT_COMPLETED'):
+        doc.getroot().insert(0, ET.Element('uses-permission', {
+            f'{{{android}}}name': f'android.permission.{permission}',
+        }))
+    receiver = ET.SubElement(app, 'receiver', {
+        f'{{{android}}}name': 'com.godot.game.ReminderReceiver',
+        f'{{{android}}}exported': 'false',
+        f'{{{android}}}enabled': 'false',
+    })
+    events = ET.SubElement(receiver, 'intent-filter')
+    for action in ('BOOT_COMPLETED', 'MY_PACKAGE_REPLACED', 'TIME_SET', 'TIMEZONE_CHANGED'):
+        ET.SubElement(events, 'action', {f'{{{android}}}name': 'android.intent.action.' + action})
     entries = {name: 'false' for name in PRIVACY_FLAGS}
     entries['org.godotengine.plugin.v2.HeatslideAnalytics'] = 'com.godot.game.HeatslideAnalytics'
+    entries['org.godotengine.plugin.v2.HeatslideReminders'] = 'com.godot.game.HeatslideReminders'
     for name, value in entries.items():
         ET.SubElement(app, 'meta-data', {f'{{{android}}}name': name, f'{{{android}}}value': value})
     return ET.tostring(doc.getroot(), encoding='utf-8', xml_declaration=True)
@@ -81,7 +107,7 @@ def get_template():
 
 def main():
     source = os.environ.get('HEATSLIDE_PLAYTEST_CONFIG')
-    playtest = checked_config(Path(source)) if source else None
+    playtest = checked_config(Path(source), os.environ.get('HEATSLIDE_CONFIG_FIXTURE') == '1') if source else None
     if playtest and CONFIG.exists():
         raise SystemExit('A Firebase config already exists in the generated template. Move it out before building.')
     get_template()
@@ -113,12 +139,13 @@ def main():
     manifest.parent.mkdir(parents=True, exist_ok=True)
     if playtest:
         manifest.write_bytes(analytics_manifest())
-        ANALYTICS_JAVA.parent.mkdir(parents=True, exist_ok=True)
-        ANALYTICS_JAVA.write_bytes(OVERLAY.joinpath(ANALYTICS_JAVA.name).read_bytes())
+        for target in PLAYTEST_SOURCES:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(OVERLAY.joinpath(target.name).read_bytes())
         CONFIG.write_text(json.dumps(playtest), encoding='utf-8')
     else:
         manifest.write_bytes(OVERLAY.joinpath('AndroidManifest.xml').read_bytes())
-        ANALYTICS_JAVA.unlink(missing_ok=True)
+        for target in PLAYTEST_SOURCES: target.unlink(missing_ok=True)
     print('Godot Android demo template ready:', BUILD)
 
 

@@ -7,6 +7,7 @@ const Art = preload("res://scripts/art.gd")
 const Sound = preload("res://scripts/sound.gd")
 const Ads = preload("res://scripts/ad_service.gd")
 const Analytics = preload("res://scripts/playtest_analytics.gd")
+const Reminders = preload("res://scripts/reminders.gd")
 const Store = preload("res://scripts/store_service.gd")
 const Hud = preload("res://scripts/hud.gd")
 const Tutorial = preload("res://scripts/tutorial.gd")
@@ -38,6 +39,7 @@ var pursuit := Pursuit.new()
 var player := Vehicle.new()
 var ads := Ads.new()
 var analytics := Analytics.new()
+var reminders := Reminders.new()
 var fatal_contact := "unknown"
 var store := Store.new()
 var powers := Powerups.new()
@@ -134,6 +136,7 @@ func _ready() -> void:
 	if not test_mode and not capture_mode:
 		progress.load_save()
 		analytics.setup()
+		reminders.setup(self)
 		analytics.earned(self, progress.startup_job_credits, "jobs_rollover")
 		rng.randomize()
 	else:
@@ -165,9 +168,10 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	if app_suspended: return
+	if reminders.bridge != null: reminders.poll(self, delta)
 	if mode == Mode.REVIVE:
 		advance_revive(delta)
-	elif mode == Mode.SHOP:
+	elif mode == Mode.SHOP or (commerce_preview and mode == Mode.TITLE):
 		shop_reward_poll -= delta
 		if shop_reward_poll <= 0.0:
 			shop_reward_poll = 0.5
@@ -175,7 +179,8 @@ func _process(delta: float) -> void:
 			if status == "loading": ads.prepare_rewarded()
 			if status != shop_reward_display:
 				shop_reward_display = status
-				if not store.confirming: hud.refresh()
+				if mode == Mode.SHOP and not store.confirming: hud.refresh()
+				else: hud.queue_redraw()
 
 func advance(delta: float) -> void:
 	daily_check_left -= delta
@@ -266,6 +271,7 @@ func start_run(practice := false, short_intro := false) -> void:
 	trail_connected = false
 	trail_left = 0.0
 	lesson.reset(practice, short_intro)
+	if not practice: reminders.update_game(self, true)
 	analytics.start(self)
 	camera += practice_camera_offset()
 	pinned_time = 0.0
@@ -754,6 +760,9 @@ func action(id: String) -> void:
 			analytics.choose(id == "share_yes")
 			hud.refresh()
 		return
+	if reminders.prompt or id == "reminders":
+		reminders.action(self, id)
+		return
 	if mode == Mode.REVIVE:
 		match id:
 			"revive_watch": reward_revive()
@@ -1024,6 +1033,9 @@ func _on_screen_changed() -> void:
 	queue_redraw()
 
 func go_back() -> void:
+	if reminders.prompt:
+		reminders.action(self, "reminder_cancel")
+		return
 	if analytics.prompt:
 		if mode == Mode.TITLE: analytics.choose(false)
 		else: analytics.prompt = false
@@ -1038,6 +1050,7 @@ func go_back() -> void:
 	match mode:
 		Mode.TITLE:
 			_save()
+			reminders.prepare_exit()
 			get_tree().quit()
 		Mode.PLAYING: toggle_pause()
 		Mode.PAUSED: toggle_pause()
@@ -1096,6 +1109,7 @@ func _notification(what: int) -> void:
 		suspend_for_background()
 	elif what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED] and not test_mode and not capture_mode:
 		app_suspended = false
+		reminders.foreground(self)
 		if commerce_preview: ads.prepare_rewarded()
 		if sound != null: sound.set_suspended(false)
 		if hud != null: hud.refresh()
@@ -1105,10 +1119,13 @@ func _notification(what: int) -> void:
 		elif mode in [Mode.PLAYING, Mode.PAUSED] and tutorial < 0:
 			finish_run("CHASE ENDED.")
 		_save()
+		reminders.prepare_exit()
 		get_tree().quit()
 
 func suspend_for_background() -> void:
 	analytics.background(self)
+	if not revive_requested and not shop_reward_pending:
+		reminders.origin = "direct"
 	app_suspended = true
 	if sound != null: sound.set_suspended(true)
 	if mode == Mode.PLAYING: toggle_pause()
@@ -1120,6 +1137,7 @@ func suspend_for_background() -> void:
 func _save() -> void:
 	if not test_mode and not capture_mode:
 		var err := progress.save()
+		if err == OK: reminders.update_game(self)
 		if err != OK:
 			push_warning("Progress could not be saved: " + error_string(err))
 

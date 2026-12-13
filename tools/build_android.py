@@ -58,8 +58,8 @@ def build(flavor, firebase_config, output):
     }[flavor]
     if flavor == 'playtest':
         from prepare_android_demo import CONFIG, checked_config
-        firebase_config = firebase_config or Path.home() / 'Downloads/google-services.json'
-        checked_config(firebase_config)
+        firebase_config = firebase_config or PROJECT / 'backups/google-services.json'
+        checked_config(firebase_config, fixture=(output != PROJECT / 'exports'))
         if CONFIG.exists():
             raise SystemExit('An existing google-services.json is in the generated template. Move it out before building.')
     ready = TOOLS / 'ready.json'
@@ -101,22 +101,31 @@ def build(flavor, firebase_config, output):
         if not backup.exists(): backup.write_text(original, encoding='utf-8')
         preferences.write_text(settings, encoding='utf-8')
     environment.pop('HEATSLIDE_PLAYTEST_CONFIG', None)
+    environment.pop('HEATSLIDE_CONFIG_FIXTURE', None)
     if flavor in ('google-demo', 'playtest'):
         environment['GRADLE_USER_HOME'] = str(TOOLS / 'gradle-home')
     output.mkdir(exist_ok=True)
     run([GODOT, '--headless', '--path', '.', '--script', 'tools/build_android_icons.gd', '--log-file', 'qa/android-icons.log'], environment)
     run([GODOT, '--headless', '--editor', '--path', '.', '--import', '--log-file', 'qa/android-import.log', '--quiet'], environment)
     prepare = [os.sys.executable, 'tools/prepare_android_demo.py']
+    # Use only the verified, already cached Gradle dependencies for this private trial.
+    gradle_settings = PROJECT / 'android/build/settings.gradle'
+    before = None
     try:
         if flavor == 'playtest':
             environment['HEATSLIDE_PLAYTEST_CONFIG'] = str(firebase_config.resolve())
+            if output != PROJECT / 'exports': environment['HEATSLIDE_CONFIG_FIXTURE'] = '1'
         if flavor in ('google-demo', 'playtest'):
             run(prepare, environment)
+        if flavor == 'playtest':
+            before = gradle_settings.read_bytes()
+            gradle_settings.write_bytes(before + b'\ngradle.startParameter.offline = true\n')
         run([GODOT, '--headless', '--path', '.', '--export-debug', preset,
              (output / apk).as_posix(), '--log-file', f'qa/android-export-{flavor}.log'], environment)
         run([os.sys.executable, PROJECT / 'tools/verify_android.py', '--flavor', flavor, '--folder', output], environment)
     finally:
         if flavor == 'playtest':
+            if before is not None: gradle_settings.write_bytes(before)
             environment.pop('HEATSLIDE_PLAYTEST_CONFIG', None)
             CONFIG.unlink(missing_ok=True)
             run(prepare, environment)

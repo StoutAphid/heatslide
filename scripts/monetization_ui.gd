@@ -136,8 +136,12 @@ func draw_shop(h: Control) -> void:
 	var mid := reward.get_center().y
 	h.draw_texture_rect(Art.COIN, Rect2(left + 26, mid - 37, 40, 40), false)
 	h._figure("+%d CR" % Store.DAILY_REWARD_CREDITS, Vector2(left + 79, mid - 2), 45, Art.GOLD)
-	var label := "Back tomorrow" if game.daily_shop_status() == "claimed" else "Once per day"
-	h._text(label, Vector2(left + 28, mid + 36), 25, UI.MUTED)
+	var status: String = game.daily_shop_status()
+	if status == "ready":
+		h.draw_circle(Vector2(left + 35, mid + 28), 7, Art.CYAN, true, -1, true)
+		h._text("Once per day", Vector2(left + 54, mid + 36), 25, UI.MUTED)
+	else:
+		h._text("Back tomorrow" if status == "claimed" else "Once per day", Vector2(left + 28, mid + 36), 25, UI.MUTED)
 	var first: Rect2 = layout.packs[0]
 	h._text("Credit packs", Vector2(left, first.position.y - 28), 39, Art.WHITE, true)
 	for i in Store.CREDIT_PACKS.size():
