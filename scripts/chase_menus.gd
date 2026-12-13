@@ -14,6 +14,12 @@ func _layout(h: Control, results: bool) -> Dictionary:
 	var bottom := h.size.y - (58.0 if wide else 78.0)
 	var row := 88.0 if wide else clampf(h.size.y * 0.071, 88.0, 110.0)
 	var gap := 20.0 if wide else clampf(h.size.y * 0.023, 24.0, 38.0)
+	# Share surplus height between actions instead of stretching the picture or
+	# leaving the car details stranded between the picture and Start Chase.
+	if not results:
+		var extra := maxf(0.0, h.size.y - (810.0 if wide else 1500.0))
+		row += minf(extra * 0.15, 76.0)
+		gap += minf(extra * 0.056, 32.0)
 	var nav := Rect2(x, bottom - row, column, row)
 	var primary := Rect2(x, nav.position.y - (row + gap) * (1 if results else 2) - 8, column, row + 8)
 	var layout := {
@@ -23,7 +29,7 @@ func _layout(h: Control, results: bool) -> Dictionary:
 		"settings": Rect2(right - 142, 24, 154, 72),
 		"shop": Rect2(right - 272, 24, 118, 72),
 	}
-	var poster_width := x - left - 66.0 if wide else 380.0
+	var poster_width := (x - left - 66.0 if wide else width) + 24
 	if results:
 		var rows := int(not h.game.mastery_rewards.is_empty()) + int(not h.game.environment_rewards.is_empty())
 		var metrics_y := primary.position.y - 236.0 - 48.0 * rows
@@ -31,12 +37,18 @@ func _layout(h: Control, results: bool) -> Dictionary:
 		var header_end := minf(490.0, bottom * 0.5 if wide else metrics_y * 0.51)
 		layout.metrics = Rect2(x, metrics_y, column, 116)
 		layout.rewards = Rect2(x, metrics_y + 228, column, 48 * rows)
-		layout.hero = Rect2(left - 12, header_end, poster_width + 24 if wide else width + 24, (bottom if wide else metrics_y - 22) - header_end)
+		layout.hero = Rect2(left - 12, header_end, poster_width, (bottom if wide else metrics_y - 22) - header_end)
 	else:
 		layout.garage = Rect2(x, nav.position.y - row - gap, column, row)
-		var top := minf(380.0, h.size.y * (0.35 if wide else 0.245))
-		layout.hero = Rect2(left - 12, top, poster_width, (bottom if wide else primary.position.y - 48) - top)
-		layout.info = Rect2(x, 134, column, primary.position.y - 180) if wide else Rect2(left + 402, top, width - 402, layout.hero.size.y)
+		# Keep the road horizontal, even when the phone is held upright.
+		var top := minf(380.0, h.size.y * 0.35) if wide else h.size.y * 0.245
+		var available := (bottom if wide else primary.position.y) - top
+		var height := minf(poster_width * 0.75, available if wide else available * 0.69)
+		if wide: top += (available - height) * 0.5
+		var hero := Rect2(left - 12, top, poster_width, height)
+		var info_top := 112.0 if wide else hero.end.y
+		layout.hero = hero
+		layout.info = Rect2(x, info_top, column, primary.position.y - info_top)
 	return layout
 
 func _half(rect: Rect2, index: int) -> Rect2:
@@ -88,32 +100,37 @@ func draw(h: Control) -> void:
 		_draw_metrics(h, layout.metrics)
 		_draw_rewards(h, layout.rewards)
 	else:
-		h._text("HEATSLIDE", Vector2(left - 2, hero.position.y * 0.66), 86, Art.WHITE, true)
+		var heading_size := clampi(roundi(hero.position.y * 0.25), 86, 106)
+		h._text("HEATSLIDE", Vector2(left - 2, hero.position.y * 0.66), heading_size, Art.WHITE, true)
 		h._text("Steer. Dodge. Bait a crash.", Vector2(left, hero.position.y * 0.86), 32, UI.MUTED)
-		_draw_details(h, layout.info, layout.wide)
-	_draw_scene(h, hero, results)
+		_draw_details(h, layout.info)
+	_draw_scene(h, hero)
 	var hint := "Credits buy cars and upgrades." if results else "Auto-drive  ·  2 lives"
 	var nav: Rect2 = layout.nav
 	h._text(hint, Vector2(nav.position.x, nav.end.y + (39 if layout.wide else 52)), 24, UI.MUTED, false, nav.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 
-func _draw_details(h: Control, rect: Rect2, wide: bool) -> void:
+func _draw_details(h: Control, rect: Rect2) -> void:
 	var g: Node2D = h.game
 	var index: int = g.car_index()
 	var traits := ["Balanced", "Wide slides", "Tight turns", "Fast launch", "Smooth arcs", "Quick steering"]
 	var location: String = Environments.definition(g.progress.selected_environment).title
+	var y := rect.get_center().y - 3.0
 	var x := rect.position.x
-	var height := minf(320.0, rect.size.y) if wide else rect.size.y
-	var y := rect.get_center().y - height * 0.5
-	var best_x := rect.get_center().x + 14 if wide else x
-	var best_y := y if wide else y + height * 0.43
-	var spacing := minf(64, height * (0.2 if wide else 0.135))
-	h._text("YOUR CAR", Vector2(x, y + spacing), 23, UI.MUTED)
-	h._text(g.progress.CAR_NAMES[index], Vector2(x, y + spacing * 2), 48, Art.WHITE, true)
-	h._text(traits[index], Vector2(x, y + spacing * 2.82), 26, UI.MUTED)
-	h._text("BEST", Vector2(best_x, best_y + spacing), 23, UI.MUTED)
+	var middle := rect.size.x * 0.44
+	var side := (rect.size.x - middle) * 0.5
+	h._text(g.progress.CAR_NAMES[index], Vector2(x, y), 43, Art.WHITE, true)
+	h._text(traits[index], Vector2(x, y + 41), 25, UI.MUTED)
+	var map_size := 40
+	while map_size > 25 and h.bold.get_string_size(location, HORIZONTAL_ALIGNMENT_LEFT, -1, map_size).x > middle - 30:
+		map_size -= 1
+	h._text(location, Vector2(x + side, y), map_size, Art.WHITE, true, middle, HORIZONTAL_ALIGNMENT_CENTER)
+	h._text("Environment", Vector2(x + side, y + 41), 25, UI.MUTED, false, middle, HORIZONTAL_ALIGNMENT_CENTER)
 	var best: String = h.format_score(g.progress.best)
-	h._figure(best, Vector2(best_x, best_y + spacing * 2), 53 if best.length() <= 7 else 36, Art.GOLD)
-	h._text(location, Vector2(x, y + height - spacing * 0.45), 25, UI.MUTED)
+	var digits := 46
+	while digits > 20 and h.menu_digits.get_string_size(best, HORIZONTAL_ALIGNMENT_LEFT, -1, digits).x > side:
+		digits -= 2
+	h.draw_string(h.menu_digits, Vector2(rect.end.x - side, y), best, HORIZONTAL_ALIGNMENT_RIGHT, side, digits, Art.GOLD)
+	h._text("Best score", Vector2(rect.end.x - side, y + 41), 25, UI.MUTED, false, side, HORIZONTAL_ALIGNMENT_RIGHT)
 
 func _tree(h: Control, point: Vector2, factor: float) -> void:
 	h.draw_circle(point + Vector2(3, 5) * factor, 18 * factor, Color("182d2b"), true, -1, true)
@@ -123,41 +140,34 @@ func _tree(h: Control, point: Vector2, factor: float) -> void:
 	h.draw_colored_polygon(crown, Color("416555"))
 	h.draw_line(point - Vector2(0,12) * factor, point + Vector2(0,20) * factor, Color("66806a"), factor, true)
 
-func _draw_scene(h: Control, rect: Rect2, results: bool) -> void:
+func _draw_scene(h: Control, rect: Rect2) -> void:
 	var g: Node2D = h.game
 	var o := rect.position
 	var s := rect.size
 	Art.rounded(h, rect, Color("21353b"), 18)
 	var road := PackedVector2Array()
-	var vertices := [Vector2(0,0.70),Vector2(0.38,0),Vector2(0.95,0),Vector2(0.982,0.009),Vector2(1,0.035),Vector2(1,0.35),Vector2(0.50,1),Vector2(0.05,1),Vector2(0.018,0.991),Vector2(0,0.965)]
-	if results:
-		vertices = [Vector2(0,0.73),Vector2(1,0.08),Vector2(1,0.69),Vector2(0.33,1),Vector2(0.06,1),Vector2(0,0.91)]
+	var vertices := [Vector2(0,0.73),Vector2(1,0.08),Vector2(1,0.69),Vector2(0.33,1),Vector2(0.06,1),Vector2(0,0.91)]
 	for point in vertices: road.append(o + point * s)
-	h.draw_colored_polygon(road, Color("34454d") if results else Color("354c50"))
+	h.draw_colored_polygon(road, Color("34454d"))
 	var tree_size := minf(2.4, minf(s.x / 190, s.y / 126))
 	_tree(h, o + Vector2(37,37) * tree_size, tree_size * 0.95)
 	_tree(h, o + Vector2(68,23) * tree_size, tree_size * 0.8)
 	_tree(h, rect.end - Vector2(32,25) * tree_size, tree_size * 0.85)
-	var scale := minf(s.x / 241, s.y / 114) if results else minf(s.x / 125, s.y / 139)
+	var scale := minf(s.x / 241, s.y / 114)
 	scale = minf(scale, 4.2)
-	var center := o + s * (Vector2(0.61,0.54) if results else Vector2(0.55,0.425))
-	var pursuer := o + s * (Vector2(0.158,0.775) if results else Vector2(0.20,0.80))
-	if not results:
-		for i in 5:
-			var t := (i + 0.25) / 5.0
-			var at := o + s * Vector2(0.15 + t * 0.65, 0.94 - t * 0.86)
-			h.draw_line(at, at + s * Vector2(0.055,-0.06), Color("b7bda1"), 5, true)
-	var angle := -0.10 if results else -0.80
+	var center := o + s * Vector2(0.61,0.54)
+	var pursuer := o + s * Vector2(0.158,0.775)
+	var angle := -0.10
 	# A pair of gently curving rear tyre tracks terminating under the car.
 	for side in [-1, 1]:
 		var end := center + Vector2(-26, side * 16).rotated(angle) * scale
-		var start := o + s * (Vector2(0.28,0.735) if results else Vector2(0.14,0.87))
+		var start := o + s * Vector2(0.28,0.735)
 		start += Vector2(0, side * 13).rotated(angle) * scale
 		var marks := PackedVector2Array()
 		for i in 22:
 			marks.append(start.bezier_interpolate(start.lerp(end, 0.32), end - Vector2.from_angle(angle) * scale * 22, end, i / 21.0))
 		h.draw_polyline(marks, Color("16282c85"), scale * 2.5, true)
-	Art.car(h, pursuer, -0.49 if results else -0.81, 0, Art.RED, scale * 0.43, 0, 0, true)
+	Art.car(h, pursuer, -0.49, 0, Art.RED, scale * 0.43, 0, 0, true)
 	var model: int = g.car_index()
 	Art.car(h, center, angle, model, Color.WHITE, scale, 0, 0, false, false, false, g.progress.cosmetics[g.CARS[model].id])
 

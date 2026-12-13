@@ -61,6 +61,14 @@ func run_checks() -> void:
 			check(controls_fit(), "%s: screen %d buttons and sliders stay inside safe bounds" % [device.name, mode])
 			check(is_equal_approx(game.hud.position.y, game.screen_layout.safe.position.y) and is_equal_approx(game.hud.size.y * game.hud.scale.y, game.screen_layout.safe.size.y), "%s: screen %d uses the full safe height instead of a centred letterboxed menu" % [device.name, mode])
 			if mode == Game.Mode.TITLE:
+				var title: Dictionary = game.hud.chase_menus._layout(game.hud, false)
+				var results: Dictionary = game.hud.chase_menus._layout(game.hud, true)
+				var road: Rect2 = title.hero
+				var details: Rect2 = title.info
+				check(road.size.x > road.size.y and is_equal_approx(road.size.x, results.hero.size.x), device.name + ": title uses the full width of the Wrecked scene")
+				check(not road.intersects(details) and details.end.y <= title.primary.position.y + 0.1, device.name + ": car, environment and best fit before Start Chase")
+				if not game.screen_layout.landscape:
+					check(is_equal_approx(road.end.y, details.position.y) and details.size.y <= 255, device.name + ": portrait details sit directly below the chase in one compact row")
 				var footer: Rect2 = game.hud.buttons.jobs.get_global_rect()
 				check(is_equal_approx(game.screen_layout.safe.end.y - footer.end.y, (58 if game.screen_layout.landscape else 78) * game.screen_layout.scale), device.name + ": title actions stay anchored near the safe bottom")
 			if mode == Game.Mode.GARAGE:
