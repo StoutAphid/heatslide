@@ -129,10 +129,17 @@ func _test_scoring_and_effects() -> void:
 	chase.observed_turn = PI / 2
 	var prediction := chase.predict_position(target, 1)
 	check(prediction.distance_to(Vector2(400 / (PI / 2), 400 / (PI / 2))) < 1, "Interceptors predict a turning car's curved path rather than chasing its tangent")
-	var kinds := {}
-	for chunk in game.world.chunks.values():
-		for obstacle in chunk.obstacles: kinds[obstacle.kind] = true
-	check(kinds.size() == 6 and not kinds.has(3), "The circular tank is removed while six obstacle silhouettes remain")
+	# The old warehouse used numeric kinds. Current maps share kind 100 and
+	# distinguish silhouettes by family. Exercise both launches in Pine Ridge.
+	for guided in [false, true]:
+		var woods := World.new()
+		var families := {}
+		for seed_number in [1147, 3128, 9058]:
+			woods.reset(seed_number, false, "pine_ridge", guided)
+			for chunk in woods.chunks.values():
+				for obstacle in chunk.obstacles: families[obstacle.get("family", "")] = true
+		check(families.size() == 8 and not families.has("water_tank") and families.keys().all(
+			func(family): return family in woods.environment.families), "Only the eight Pine Ridge families appear, guided=%s" % guided)
 	_test_trails_and_arrivals()
 
 func _test_trails_and_arrivals() -> void:

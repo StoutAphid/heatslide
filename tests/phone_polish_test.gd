@@ -51,7 +51,7 @@ func run_checks() -> void:
 	await process_frame
 	await process_frame
 	game.play()
-	check(game.tutorial >= 0 and game.left_right_hint_left == Game.LEFT_RIGHT_HINT_DURATION, "The first LEFT / RIGHT run shows the cue during first-play practice")
+	check(game.tutorial < 0 and game.intro.teaching() and game.left_right_hint_left == Game.LEFT_RIGHT_HINT_DURATION, "First LEFT / RIGHT cue appears during a live opening")
 	await game._snapshot("0271-left-right-portrait")
 	game.toggle_pause()
 	game.advance(0.5)
@@ -69,7 +69,7 @@ func run_checks() -> void:
 	for i in 181: game.advance(1.0 / 60.0)
 	check(game.left_right_hint_left == 0.0, "The cue expires after three seconds of play")
 	game.action("skip")
-	check(game.left_right_hint_left == 0.0, "The cue does not repeat when practice ends")
+	check(game.left_right_hint_left == 0.0, "The cue does not repeat when the guide ends")
 	game.safe_area_override = Rect2()
 	game.progress = Game.Progress.new()
 	game.progress.control_mode = Game.Controls.BUTTONS

@@ -36,6 +36,7 @@ var upgrade_prompt_seen := false
 var environment_prompt_seen := false
 var power_tips: Array = []
 var learned := false
+var first_bend_seen := false
 var control_mode := Controls.FLOATING
 var left_right_hint_seen := false
 var hub_tour_step := -1 # -1: first run pending, 0..4: guide, 5: done/skipped.
@@ -133,6 +134,7 @@ func load_save() -> void:
 	environment_prompt_seen = bool(cfg.get_value("settings", "environment_prompt_seen", false))
 	power_tips = cfg.get_value("settings", "power_tips", [])
 	learned = bool(cfg.get_value("settings", "learned", false))
+	first_bend_seen = bool(cfg.get_value("settings", "first_bend_seen", false))
 	control_mode = Controls.clean(str(cfg.get_value("settings", "control_mode", Controls.FLOATING)))
 	left_right_hint_seen = bool(cfg.get_value("settings", "left_right_hint_seen", false))
 	hub_tour_step = clampi(int(cfg.get_value("settings", "hub_tour_step", 5 if runs > 0 else -1)), -1, 5)
@@ -177,6 +179,7 @@ func save() -> Error:
 	for pair in [["credits", credits], ["best", best], ["runs", runs], ["takedowns", total_takedowns], ["selected", selected], ["owned", owned], ["upgrades", upgrades], ["mastery", mastery], ["mastery_records", mastery_records], ["mastery_earned", mastery_earned], ["cosmetics", cosmetics]]:
 		cfg.set_value("progress", pair[0], pair[1])
 	cfg.set_value("settings", "learned", learned)
+	cfg.set_value("settings", "first_bend_seen", first_bend_seen)
 	cfg.set_value("settings", "power_tips", power_tips)
 	cfg.set_value("settings", "upgrade_prompt_seen", upgrade_prompt_seen)
 	cfg.set_value("settings", "environment_prompt_seen", environment_prompt_seen)

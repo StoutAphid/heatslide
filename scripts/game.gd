@@ -11,6 +11,7 @@ const Reminders = preload("res://scripts/reminders.gd")
 const Store = preload("res://scripts/store_service.gd")
 const Hud = preload("res://scripts/hud.gd")
 const Tutorial = preload("res://scripts/tutorial.gd")
+const FirstChase = preload("res://scripts/first_chase.gd")
 const Powerups = preload("res://scripts/powerups.gd")
 const ScreenLayout = preload("res://scripts/screen_layout.gd")
 const Controls = preload("res://scripts/driving_controls.gd")
@@ -121,8 +122,10 @@ var trail_left := 0.0
 var shake := 0.0
 var hint := ""
 var hint_left := 0.0
+var result_started := 0.0
 var left_right_hint_left := 0.0
 var lesson := Tutorial.new()
+var intro := FirstChase.new()
 var tutorial: int:
 	get: return lesson.step
 	set(value): lesson.step = value
@@ -206,7 +209,7 @@ func car_index() -> int:
 			return i
 	return 0
 
-func start_run(practice := false, short_intro := false) -> void:
+func start_run(practice := false, guided := false) -> void:
 	if hud != null: hud.milestone.visible = false
 	_sync_daily_jobs()
 	if not practice: ads.prepare_rewarded()
@@ -262,15 +265,17 @@ func start_run(practice := false, short_intro := false) -> void:
 	player.stability_assist = true
 	player.invulnerable = 1.5
 	run_environment_id = "pine_ridge" if practice else progress.selected_environment
-	world.reset(rng.randi_range(1, 999999), practice, run_environment_id)
+	intro = FirstChase.new()
+	world.reset(rng.randi_range(1, 999999), practice, run_environment_id, guided)
 	pursuit.reset()
 	pursuit.introductory = not practice and progress.runs < 3
 	camera = player.position + Vector2(0, -155)
+	if world.guided_launch: intro.begin(self)
 	previous_rear = player.position - player.forward() * 26
 	previous_right = player.forward().orthogonal() * 16
 	trail_connected = false
 	trail_left = 0.0
-	lesson.reset(practice, short_intro)
+	lesson.reset(practice)
 	if not practice: reminders.update_game(self, true)
 	analytics.start(self)
 	camera += practice_camera_offset()
@@ -284,18 +289,10 @@ func start_run(practice := false, short_intro := false) -> void:
 	hud.refresh()
 
 func play() -> void:
-	start_run(not progress.learned, not progress.learned)
+	start_run(false, FirstChase.eligible(progress, OS.has_feature("playtest_analytics")))
 
 func _update_game(delta: float) -> void:
 	left_right_hint_left = maxf(0.0, left_right_hint_left - delta)
-	if tutorial < 0:
-		elapsed += delta
-		if analytics.enabled: analytics.drive_time(elapsed)
-	# Let learners inspect a successful scoring action before Continue.
-	if tutorial < 0 or lesson.phase != 3:
-		combo_left = maxf(0.0, combo_left - delta)
-	if combo_left <= 0.0:
-		multiplier = 1
 	var desired := steer_direction
 	var active := pointer_down and desired.length_squared() > 0.0001
 	if not test_mode and not capture_mode:
@@ -310,6 +307,16 @@ func _update_game(delta: float) -> void:
 		desired = player.forward().rotated(signi(turn) * PI * 0.5) if turn != 0 else Vector2.ZERO
 		steer_direction = desired
 		active = turn != 0
+	var driving_delta := delta
+	if tutorial < 0:
+		delta = intro.tick(self, delta, desired, active)
+		if delta <= 0: return
+		elapsed += driving_delta
+		if analytics.enabled: analytics.drive_time(elapsed)
+	if tutorial < 0 or lesson.phase != 3:
+		combo_left = maxf(0.0, combo_left - delta)
+	if combo_left <= 0.0:
+		multiplier = 1
 	player.step(delta, desired, active, lesson.can_drive(active))
 	world.update(player.position)
 	# A collected defensive power takes effect before this frame's impacts.
@@ -320,23 +327,32 @@ func _update_game(delta: float) -> void:
 		return
 	_update_drift_exit(delta)
 	var target_camera: Vector2 = player.position + (player.velocity.normalized() if player.velocity.length() > 40 else player.forward()) * 165.0 + practice_camera_offset()
+	target_camera = intro.camera_target(self, target_camera)
 	camera = camera.lerp(target_camera, 1.0 - exp(-delta * 4.5))
 	var events := pursuit.step(delta, player, world, camera, rng, elapsed, tutorial < 0)
 	events.append_array(powers.step(delta, player, world, pursuit))
 	for event in events:
 		if event.kind == "near":
+			intro.close_tip_left = 0
 			near_misses += 1
 			_award(45.0, "CLOSE CALL", event.pos)
 		elif event.kind == "crash":
 			_crash_effect(event.pos)
 			if event.scored:
 				takedowns += 1
+				var opening: bool = event.get("id", -1) == intro.lead_id and intro.lead_id > 0
+				if tutorial < 0 and event.get("scenery", false) and not opening and event.get("power", "") == "":
+					analytics.bait(self)
 				if event.get("power", "") == "spikes": _job_event("spike_takedowns")
 				if event.get("power", "") == "shockwave": _job_event("shockwave_takedowns")
-				_award(125.0, "TAKEDOWN", event.pos)
+				if opening and intro.teaching():
+					intro.impact_point = event.pos
+					intro.finish(self, "takedown", 125 * multiplier)
+				_award(125.0, "TAKEDOWN", event.pos, opening)
 			if tutorial >= 0: lesson.on_crash(self, event.scored)
 		elif event.kind == "contact":
 			var outcome := _damage("pursuer")
+			if intro.teaching(): intro.finish(self, "contact")
 			if tutorial >= 0: lesson.on_contact(self, outcome)
 			_crash_effect(event.pos, false)
 			if outcome in ["nitro", "shield"]:
@@ -406,6 +422,7 @@ func _damage(source := "unknown") -> String:
 		var relief := 1.0 if pursuit.introductory and elapsed < 40.0 else Pursuit.opening_relief_at(elapsed)
 		player.invulnerable = lerpf(Vehicle.IMPACT_PROTECTION_DURATION, OPENING_HIT_PROTECTION, relief)
 	if outcome == "damage" or outcome == "wreck":
+		if tutorial < 0: intro.hit(self)
 		player.drift_boost = 0.0
 		drift_exit_charge = 0.0
 		multiplier = 1
@@ -414,7 +431,8 @@ func _damage(source := "unknown") -> String:
 		_burst(player.position, Art.GOLD, 16, 180)
 		_ripple(player.position, Art.RED, 56)
 		sound.play("damage")
-		show_hint("ONE HIT LEFT. KEEP MOVING.", 2.0)
+		if outcome == "damage" and intro.damage_left <= 0:
+			show_hint("ONE HIT LEFT. KEEP MOVING.", 2.0)
 		if outcome == "wreck" and tutorial < 0:
 			fatal_contact = source
 			offer_wreck_revive()
@@ -447,12 +465,13 @@ func _chain() -> void:
 	job_extra["max_combo"] = maxi(int(job_extra.get("max_combo", 1)), multiplier)
 	combo_left = 4.0
 
-func _award(amount: float, label: String, point: Vector2) -> void:
+func _award(amount: float, label: String, point: Vector2, guided_hit := false) -> void:
 	if tutorial < 0 and label == "TAKEDOWN" and takedowns == 1:
-		analytics.event("first_run_takedown", {"time_ms": roundi(elapsed * 1000)})
+		analytics.event("first_run_takedown", {"time_ms": roundi(elapsed * 1000), "guided": int(guided_hit)})
 	if tutorial < 0 or tutorial in [Tutorial.Step.CLOSE_CALL, Tutorial.Step.BAIT]:
 		score += amount * multiplier
-		_popup(label + " +" + str(int(amount * multiplier)), point, Art.GOLD)
+		if guided_hit and intro.award > 0: score_pulse = 1.0 # The intro pins the real award beside the crash.
+		else: _popup(label + " +" + str(int(amount * multiplier)), point, Art.GOLD)
 		_chain()
 		if tutorial >= 0: lesson.on_score(self, label)
 
@@ -577,11 +596,13 @@ func finish_run(reason := "WRECKED.") -> void:
 	if mode not in [Mode.PLAYING, Mode.PAUSED, Mode.REVIVE] or tutorial >= 0:
 		return
 	var from_offer := mode == Mode.REVIVE
+	if intro.teaching(): intro.finish(self, "ended")
 	if from_offer:
 		var outcome := "timeout" if revive_left <= 0.0 else "declined"
 		if revive_requested: outcome = "unfulfilled"
 		analytics.event("reward_result", {"placement": "revive", "outcome": outcome})
 	mode = Mode.OVER
+	result_started = clock_time
 	revive_requested = false
 	revive_resolved = null
 	ads.cancel_simulation()
@@ -869,10 +890,13 @@ func action(id: String) -> void:
 		"lesson_next":
 			lesson.next(self)
 		"skip":
-			analytics.event("tutorial_skip", {"lesson_step": tutorial})
-			progress.learned = true
-			_save()
-			start_run(false)
+			if mode == Mode.PLAYING and intro.teaching():
+				intro.skip(self)
+			elif mode == Mode.PLAYING and tutorial >= 0:
+				analytics.event("tutorial_skip", {"lesson_step": tutorial})
+				progress.learned = true
+				_save()
+				start_run(false)
 		"sound":
 			progress.sound = not progress.sound
 			_save()
@@ -1031,6 +1055,7 @@ func _on_screen_changed() -> void:
 	if hud != null:
 		hud.cancel_touch()
 		hud.refresh()
+		if intro.teaching(): camera = intro.camera_target(self, camera)
 	queue_redraw()
 
 func go_back() -> void:
@@ -1257,6 +1282,8 @@ func _draw_world() -> void:
 	for chunk in world.chunks.values():
 		for obstacle in chunk.obstacles: EnvironmentArt.obstacle(self, obstacle, offset, hud.font, world.environment, clock_time, progress.effects)
 	for obstacle in world.practice_obstacles: EnvironmentArt.obstacle(self, obstacle, offset, hud.font, world.environment)
+	if progress.effects and intro.phase == FirstChase.Phase.IMPACT:
+		Art.takedown_burst(self, intro.impact_point + offset, intro.age)
 	for strip in powers.spikes: Art.spike_strip(self, strip, offset, clock_time)
 	if tutorial == Tutorial.Step.BAIT:
 		draw_arc(tutorial_target + offset, 90 + sin(clock_time * 4) * 4, 0, TAU, 50, Color(Art.GOLD, 0.45), 2, true)
@@ -1309,6 +1336,7 @@ func _draw_threat_indicators(offset: Vector2) -> void:
 	var shown := 0
 	for enemy in pursuit.enemies:
 		if warned_ids.has(enemy.id): continue
+		if intro.teaching() and enemy.id == intro.lead_id: continue # Already framed behind the player.
 		var point: Vector2 = enemy.car.position + offset
 		if bounds.has_point(point): continue
 		if shown >= 3: break

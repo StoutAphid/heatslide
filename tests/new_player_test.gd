@@ -17,20 +17,20 @@ func run_checks() -> void:
 	game.set_physics_process(false)
 	game.progress.learned = false
 	game.play()
-	check(game.lesson.quick and game.hud.buttons.skip.visible, "Fresh play uses a short skippable introduction")
+	check(game.intro.teaching() and game.tutorial < 0 and game.hud.buttons.skip.visible, "Fresh play teaches in a skippable live chase")
+	var generation: int = game.run_generation
 	game._begin_pointer(Vector2(300, 850), 0)
-	game._move_pointer(Vector2(420, 850), 0)
+	game._move_pointer(Vector2(420, 750), 0)
 	for i in 48: game.advance(1.0 / 120)
 	game._reset_input()
 	for i in 60: game.advance(1.0 / 120)
-	check(game.tutorial == Game.Tutorial.Step.LIVES, "Quick intro goes from movement straight to lives")
-	for i in 1800:
+	check(game.player.health == 2 and game.progress.first_bend_seen, "Steering begins the bend with two real lives")
+	for i in 480:
 		game.advance(1.0 / 120)
-		if game.tutorial == Game.Tutorial.Step.DONE: break
-	check(game.tutorial == Game.Tutorial.Step.DONE and game.lesson.hits == 2, "Two real safe demo contacts finish without six compulsory power lessons")
-	check(game.progress.runs == 0 and game.progress.credits == 0, "Practice cannot grant run or starter rewards")
-	game.action("lesson_next")
-	check(game.tutorial < 0 and game.player.health == 2, "Chase starts with two lives")
+		if game.intro.phase == Game.FirstChase.Phase.OFF: break
+	check(game.score == 125 and game.takedowns == 1 and game.tokens > 0, "The actual dodge earns coins and one scenery takedown")
+	check(game.progress.runs == 0 and game.progress.credits == 0, "No instant bonus or fake completion")
+	check(game.run_generation == generation and game.player.health == 2 and not game.hud.buttons.skip.visible, "Chase carries straight on with the same car")
 	game.pursuit.spawn_left = 999
 	game.player.position = Vector2.ZERO
 	game.player.previous_position = Vector2.ZERO

@@ -94,7 +94,7 @@ func run_checks() -> void:
 		game.reminders.poll(game, 0.3)
 		check(not game.hud.buttons.has("reminders") and not game.hud.buttons.has("reminder_change"), "No reminder controls in Android Settings")
 	game.action("settings_back")
-	game.start_run(true, true)
+	game.start_run(true)
 	game.reminders.poll(game, 0.3)
 	game.action("skip")
 	game.reminders.poll(game, 0.3)

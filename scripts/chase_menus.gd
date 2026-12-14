@@ -3,6 +3,8 @@ extends RefCounted
 const Art = preload("res://scripts/art.gd")
 const Environments = preload("res://scripts/environments.gd")
 const UI = preload("res://scripts/ui_style.gd")
+const EnvironmentArt = preload("res://scripts/environment_art.gd")
+const World = preload("res://scripts/world.gd")
 
 func _layout(h: Control, results: bool) -> Dictionary:
 	var wide: bool = h.game.screen_layout.landscape
@@ -106,7 +108,10 @@ func draw(h: Control) -> void:
 		h._text("HEATSLIDE", Vector2(left - 2, hero.position.y * 0.66), heading_size, Art.WHITE, true)
 		h._text("Steer. Dodge. Bait a crash.", Vector2(left, hero.position.y * 0.86), 32, UI.MUTED)
 		_draw_details(h, layout.info)
-	_draw_scene(h, hero)
+	if results and g.takedowns == 0 and g.progress.runs <= 3 and g.death_reason == "WRECKED.":
+		_show_dodge(h, hero)
+	else:
+		_draw_scene(h, hero)
 	var hint := "Credits buy cars and upgrades." if results else "Auto-drive  ·  2 lives"
 	var nav: Rect2 = layout.nav
 	h._text(hint, Vector2(nav.position.x, nav.end.y + (39 if layout.wide else 52)), 24, UI.MUTED, false, nav.size.x, HORIZONTAL_ALIGNMENT_CENTER)
@@ -170,6 +175,48 @@ func _draw_scene(h: Control, rect: Rect2) -> void:
 			marks.append(start.bezier_interpolate(start.lerp(end, 0.32), end - Vector2.from_angle(angle) * scale * 22, end, i / 21.0))
 		h.draw_polyline(marks, Color("16282c85"), scale * 2.5, true)
 	Art.car(h, pursuer, -0.49, 0, Art.RED, scale * 0.43, 0, 0, true)
+	var model: int = g.car_index()
+	Art.car(h, center, angle, model, Color.WHITE, scale, 0, 0, false, false, false, g.progress.cosmetics[g.CARS[model].id])
+
+## A silent worked example in the existing results illustration. No input gate,
+## extra reward or second lesson. The buttons and real score stay untouched.
+func _show_dodge(h: Control, rect: Rect2) -> void:
+	var g: Node2D = h.game
+	var o := rect.position
+	var s := rect.size
+	var scale := minf(s.x / 490, s.y / 266)
+	Art.rounded(h, rect, Color("21353b"), 18)
+	Art.polygon(h, [o + s * Vector2(0, 0.48), o + s * Vector2(1, 0.17),
+		o + s * Vector2(1, 0.71), o + s * Vector2(0.34, 0.94), o + s * Vector2(0, 0.90)], Color("34454d"))
+	_tree(h, o + Vector2(s.x - 44 * scale, s.y - 41 * scale), 1.3 * scale)
+	_tree(h, o + Vector2(s.x - 83 * scale, s.y - 29 * scale), scale)
+	h._text("Make red crash for 125 points", o + Vector2(23, 39), 26, Art.GOLD, true)
+	var rock := o + s * Vector2(0.66, 0.69)
+	var size := Vector2(73, 67) * scale
+	EnvironmentArt.obstacle(h, {"rect": Rect2(rock - size / 2, size), "family": "rock",
+		"variant": 0, "tone": 0.3, "hull": World._hull("rock", size, 0)}, Vector2.ZERO, h.font)
+	var t := fmod(g.clock_time - g.result_started, 3.45) if g.progress.effects else 1.65
+	var bend := smoothstep(0.17, 2.2, t)
+	var start := o + s * Vector2(0.30, 0.69)
+	var a := o + s * Vector2(0.49, 0.69)
+	var b := o + s * Vector2(0.39, 0.32)
+	var end := o + s * Vector2(0.86, 0.35)
+	var center := start.bezier_interpolate(a, b, end, bend)
+	var angle := start.bezier_derivative(a, b, end, bend).angle()
+	if bend > 0.1:
+		for side in [-1, 1]:
+			var path := PackedVector2Array()
+			for i in 25:
+				var u := i * bend / 24.0
+				var dir := start.bezier_derivative(a, b, end, u).angle()
+				path.append(start.bezier_interpolate(a, b, end, u) + Vector2(-20, 13 * side).rotated(dir) * scale)
+			h.draw_polyline(path, Color("14272cd3"), 3.2 * scale, true)
+	var hit := rock - Vector2(69, 0) * scale
+	if t < 1.82:
+		var red := (o + s * Vector2(0.10, 0.69)).lerp(hit, clampf((t - 0.15) / 1.67, 0.0, 1.0))
+		Art.car(h, red, 0, 0, Art.RED, scale * 0.88, 0, t, true)
+	elif g.progress.effects:
+		Art.takedown_burst(h, hit, t - 1.82, 0.84 * scale)
 	var model: int = g.car_index()
 	Art.car(h, center, angle, model, Color.WHITE, scale, 0, 0, false, false, false, g.progress.cosmetics[g.CARS[model].id])
 

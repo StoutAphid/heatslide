@@ -7,6 +7,7 @@ var _drive_ms := 0
 var _shop_shown := false
 var _shop_blocked := false
 var _first_run := false
+var _baited := false
 var _ready_for_car := false
 
 func setup() -> void:
@@ -30,17 +31,26 @@ func event(key: String, fields := {}) -> void:
 
 func start(g: Node2D) -> void:
 	_drive_ms = 0
+	_baited = false
 	if not enabled: return
 	if g.tutorial >= 0:
 		event("tutorial_begin")
 		return
 	var fields := {"car_id": g.run_car_id, "map_id": g.run_environment_id,
 		"controls": g.progress.control_mode, "run_number": g.progress.runs + 1,
-		"entry_kind": g.reminders.origin, "reminders_on": int(g.reminders.status == "on")}
+		"entry_kind": g.reminders.origin, "reminders_on": int(g.reminders.status == "on"),
+		"guided": int(g.intro.teaching())}
 	if not _first_run and g.progress.runs == 0:
 		_first_run = true
 		event("first_chase", fields)
 	event("chase_start", fields)
+
+func bait(g: Node2D) -> void:
+	# Exclude the staged opener, powers and car-on-car impacts. Count once per run.
+	if not enabled or _baited: return
+	_baited = true
+	event("first_scenery_bait", {"time_ms": roundi(g.elapsed * 1000),
+		"run_number": g.progress.runs + 1, "map_id": g.run_environment_id, "controls": g.progress.control_mode})
 
 func drive_time(elapsed: float, flush := false) -> void:
 	if not enabled: return

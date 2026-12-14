@@ -238,6 +238,29 @@ static func yard_patch(canvas: CanvasItem, item: Dictionary, screen_offset: Vect
 				for y in 2:
 					canvas.draw_rect(Rect2(rect.end - Vector2(134 - x * 16, 70 - y * 16), Vector2(14, 14)), Color(WHITE, 0.18) if (x + y) % 2 == 0 else Color(INK, 0.25))
 
+## Brief, local silhouette of a takedown. No additional particles, randomness
+## or gameplay state. Also used in the early results illustration.
+static func takedown_burst(canvas: CanvasItem, pos: Vector2, age: float, scale := 1.0) -> void:
+	if age < 0 or age >= 0.52: return
+	var t := age / 0.52
+	var spread := 1.0 - pow(1.0 - t, 2.7)
+	var fade := 1.0 - smoothstep(0.25, 1.0, t)
+	for i in 6:
+		var dir := Vector2.from_angle(i * TAU / 6.0 + 0.26)
+		var smoke := pos + (dir * (9 + spread * 31) + Vector2.UP * 14 * t) * scale
+		canvas.draw_circle(smoke, (10.0 + 12 * spread) * scale, Color("36352e", 0.52 * fade), true, -1, true)
+	for i in 11:
+		var d := Vector2.from_angle(i * TAU / 11.0 + 0.31)
+		var p := pos + d * (15.0 + spread * (58 + (i * 19) % 25)) * scale
+		var piece := d.orthogonal() * (3.8 * fade * scale)
+		var back := p - d * (10.0 + 16.0 * fade) * scale
+		polygon(canvas, [p, back + piece, back - piece], Color(GOLD if i % 3 else RED, fade))
+	var core := (1.0 - smoothstep(0.12, 0.63, t)) * scale
+	if core > 0.0:
+		canvas.draw_circle(pos, 34 * core, Color("ff693b"), true, -1, true)
+		canvas.draw_circle(pos, 25 * core, GOLD, true, -1, true)
+		canvas.draw_circle(pos, 16 * core, Color("fffbd6"), true, -1, true)
+
 static func coin(canvas: CanvasItem, pos: Vector2, time: float, world_pickup := true, phase_offset := 0.0) -> void:
 	if not world_pickup:
 		canvas.draw_texture_rect(COIN, Rect2(pos - Vector2(9, 9), Vector2(18, 18)), false)

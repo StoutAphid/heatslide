@@ -10,6 +10,7 @@ const Art = preload("res://scripts/art.gd")
 const UI = preload("res://scripts/ui_style.gd")
 const Controls = preload("res://scripts/driving_controls.gd")
 const LandscapeUI = preload("res://scripts/landscape_ui.gd")
+const FirstChaseOverlay = preload("res://scripts/first_chase_overlay.gd")
 const EnvironmentGallery = preload("res://scripts/environment_gallery.gd")
 var wide_ui := LandscapeUI.new()
 var monetization_ui := MonetizationUI.new()
@@ -282,6 +283,7 @@ func refresh() -> void:
 		if game.hub_guide != null: game.hub_guide.refresh()
 		queue_redraw()
 		return
+	if game.mode == game.Mode.PLAYING: FirstChaseOverlay.refresh(self)
 	if game.screen_layout.landscape:
 		wide_ui.refresh(self)
 		if game.hub_guide != null: game.hub_guide.refresh()
@@ -300,7 +302,7 @@ func refresh() -> void:
 					_button("lesson_next", Rect2(44, 1172 + live_extra_y, 438, 58), "CONTINUE", true)
 				elif game.tutorial in [game.Tutorial.Step.LIVES, game.Tutorial.Step.CLOSE_CALL, game.Tutorial.Step.BAIT] and game.lesson.phase == 3:
 					var caption := "TRY SECOND HIT" if game.tutorial == game.Tutorial.Step.LIVES and game.lesson.hits == 1 else ("TRY SCORING" if game.tutorial == game.Tutorial.Step.LIVES else ("TRY A TAKEDOWN" if game.tutorial == game.Tutorial.Step.CLOSE_CALL else "TRY POWER-UPS"))
-					_button("lesson_next", Rect2(44, 1172 + live_extra_y, 438, 58), "CONTINUE" if game.lesson.quick else caption, true)
+					_button("lesson_next", Rect2(44, 1172 + live_extra_y, 438, 58), caption, true)
 				elif game.tutorial == game.Tutorial.Step.DONE:
 					_button("lesson_next", Rect2(44, 1172 + live_extra_y, 632, 58), "START CHASE", true)
 		game.Mode.PAUSED:
@@ -417,6 +419,7 @@ func _draw() -> void:
 	if game.screen_layout.landscape:
 		wide_ui.draw(self)
 		draw_set_transform(Vector2.ZERO)
+		if game.mode == game.Mode.PLAYING: FirstChaseOverlay.draw(self)
 		return
 	match game.mode:
 		game.Mode.PLAYING: _live()
@@ -424,6 +427,7 @@ func _draw() -> void:
 		game.Mode.SETTINGS: _settings()
 		game.Mode.JOBS: _jobs()
 	draw_set_transform(Vector2.ZERO)
+	if game.mode == game.Mode.PLAYING: FirstChaseOverlay.draw(self)
 
 func _privacy_card() -> Rect2:
 	var extent := Vector2(660, 534)
@@ -520,6 +524,7 @@ func _left_right_hint(playfield_top: float) -> void:
 	draw_rect(Rect2(left, playfield_top, middle - left, height), Color(Art.CYAN, 0.14 * fade))
 	draw_rect(Rect2(middle, playfield_top, right - middle, height), Color(GOLD, 0.14 * fade))
 	draw_dashed_line(Vector2(middle, playfield_top), Vector2(middle, bottom), Color(WHITE, 0.40 * fade), 2, 12, true, true)
+	if game.intro.teaching(): return # The hand already shows which half to tap.
 	var label_y := lerpf(playfield_top, size.y, 0.70)
 	var left_center := lerpf(maxf(0.0, left), middle, 0.5)
 	var right_limit := minf(size.x, right)
@@ -571,8 +576,7 @@ func _practice() -> void:
 		second = "Hold either screen half to turn again." if buttons_mode else ("Use the same fixed stick to turn again." if game.progress.control_mode == Controls.FIXED else second)
 	elif step == game.Tutorial.Step.DRIFT and buttons_mode:
 		first = "Keep holding one screen half to swing the rear out."
-	if lesson.quick: second = ""
-	var chapter := "QUICK START / SKIP ANYTIME" if lesson.quick else "DRIVING / %d OF 4" % (step + 1)
+	var chapter := "DRIVING / %d OF 4" % (step + 1)
 	var tint := GOLD
 	if lesson.is_power():
 		chapter = "POWER-UPS / %d OF 6" % (step - game.Tutorial.Step.SHIELD + 1)

@@ -48,7 +48,6 @@ func refresh(h: Control) -> void:
 					if g.tutorial == Tutorial.Step.LIVES: label = "SECOND HIT" if g.lesson.hits == 1 else "TRY SCORING"
 					if g.tutorial == Tutorial.Step.CLOSE_CALL: label = "TAKEDOWN"
 					if g.tutorial == Tutorial.Step.BAIT: label = "POWER-UPS"
-					if g.lesson.quick: label = "CONTINUE"
 					if g.tutorial == Tutorial.Step.DONE: label = "START CHASE"
 					h._button("lesson_next", Rect2(x + 16, bottom - 108, 440 if g.tutorial == Tutorial.Step.DONE else 272, 76), label, true)
 

@@ -86,7 +86,7 @@ func run_checks() -> void:
 	game.commerce_preview = true
 	game.ads.setup_preview(false)
 	game.play()
-	check(probe.events("tutorial_begin").size() == 1 and probe.events("chase_start").is_empty(), "Practice is separate")
+	check(probe.events("tutorial_begin").size() == 1 and probe.events("chase_start").size() == 1 and probe.events("chase_start")[0].guided == 1, "One guided real run from the start")
 	game.action("skip")
 	check(probe.events("tutorial_skip").size() == 1 and probe.events("first_chase").size() == 1, "New player starts first real chase")
 	game.elapsed = 12.5

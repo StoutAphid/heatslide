@@ -1,11 +1,10 @@
 extends RefCounted
-# Data and playable progression are shared by title help and first-session practice.
+# Internal practice fixtures. The real first-run guide is in first_chase.gd.
 enum Step { STEER, RELEASE, DRIFT, EXIT, SHIELD, NITRO, SHOCKWAVE, SPIKES, MAGNET, CACHE, LIVES, CLOSE_CALL, BAIT, DONE }
 const POWER_STEPS := {Step.SHIELD: "shield", Step.NITRO: "nitro", Step.SHOCKWAVE: "shockwave", Step.SPIKES: "spikes", Step.MAGNET: "magnet", Step.CACHE: "cache"}
 const TITLES := ["HOLD & DRAG", "LIFT YOUR THUMB", "MAKE A SLIDE", "STRAIGHTEN OUT", "SHIELD", "NITRO", "SHOCKWAVE", "SPIKES", "COIN MAGNET", "COIN CACHE", "TWO HITS. THEN WRECKED.", "PASS CLOSE. DON'T TOUCH.", "MAKE THEM MISS", "READY TO CHASE"]
 const FIRST := ["Touch, hold, then drag toward your direction.", "Let go. The car keeps its current heading.", "Hold a sideways turn to swing the rear out.", "Release after the slide for a clean-exit boost.", "Blocks one hit, then breaks.", "Extra speed and protection from impacts.", "Pushes nearby pursuers away from you.", "Drops a trap behind your car.", "Pulls nearby coins toward your car.", "Collect a bundle of 5 to 10 coins instantly.", "Watch your two yellow life markers above.", "Drive past the red car without touching it.", "Pass the island, then turn away from the red car.", "Close calls + takedowns earn your score."]
 const SECOND := ["Acceleration is automatic. Your touch sets the stick.", "Touch somewhere else to place a new stick.", "The car has momentum: it cannot turn instantly.", "The yellow exhaust burst means it worked.", "Lasts 8 seconds if it has not absorbed a hit.", "Lasts 2 seconds. Cyan exhaust shows it is active.", "Use it when the red cars get too close.", "An enemy crossing the strip wrecks. You are safe.", "Lasts 6 seconds. Follow the coins as they move.", "Coins buy cars and packages. Score is separate.", "This is a safe demo. You lose no credits.", "Following the yellow line is enough for this demo.", "Their crash earns 125 points before multipliers.", "Chain actions for x2-x5. Coins buy your next car."]
-var quick := false
 var step := -1
 var progress := 0.0
 var phase := 0 # powers: read, collect, observe, complete
@@ -16,8 +15,7 @@ var coins := 0
 var demo_spawned := false
 var hits := 0
 
-func reset(practice: bool, short_intro := false) -> void:
-	quick = short_intro
+func reset(practice: bool) -> void:
 	step = Step.STEER if practice else -1
 	progress = 0
 	phase = 0
@@ -167,9 +165,9 @@ func next(game: Node2D) -> void:
 			demo_spawned = false
 			game.player.invulnerable = 0
 			game.hud.refresh()
-		else: enter(game, Step.DONE if quick else Step.CLOSE_CALL)
+		else: enter(game, Step.CLOSE_CALL)
 	elif step == Step.CLOSE_CALL and phase == 3: enter(game, Step.BAIT)
-	elif step == Step.BAIT and phase == 3: enter(game, Step.DONE if quick else Step.SHIELD)
+	elif step == Step.BAIT and phase == 3: enter(game, Step.SHIELD)
 	elif is_power() and phase == 3:
 		enter(game, Step.DONE if step == Step.CACHE else step + 1)
 
@@ -183,7 +181,7 @@ func update(game: Node2D, delta: float, active: bool) -> void:
 		Step.RELEASE:
 			if not game.pointer_down and game.keyboard_direction.length_squared() < 0.01: progress += delta
 			else: progress = 0
-			if progress >= 0.4: enter(game, Step.LIVES if quick else Step.DRIFT)
+			if progress >= 0.4: enter(game, Step.DRIFT)
 		Step.DRIFT:
 			if game.player.slip > 0.18 and absf(game.player.steering) > 0.18 and game.player.velocity.length() > 180: progress += delta
 			if progress >= 0.5: enter(game, Step.EXIT)
@@ -191,9 +189,6 @@ func update(game: Node2D, delta: float, active: bool) -> void:
 			if game.player.drift_boost > 0: progress += delta
 			if progress >= 0.5: enter(game, Step.LIVES)
 		Step.LIVES:
-			if quick and phase == 3 and timer > 1.2:
-				next(game)
-				return
 			if phase == 2 and not demo_spawned and timer > 0.9:
 				demo_spawned = true
 				var enemy: Dictionary = game.pursuit.add_enemy(game.player.position + Vector2(240, 0), game.player.position, 430)

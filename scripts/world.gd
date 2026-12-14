@@ -3,6 +3,14 @@ const Environments = preload("res://scripts/environments.gd")
 const Navigation = preload("res://scripts/navigation.gd")
 ## Staggered, separated scenery: open routes without infinite straight corridors.
 const CHUNK := 1280.0
+# A one-run, hand-placed bend at the edge of the open launch apron. Coordinates
+# are absolute so revisiting a streamed section reproduces the same solid.
+const FIRST_START := Vector2(0, -330)
+const FIRST_TARGET := Vector2(-17, -640)
+const FIRST_PROPS := {"pine_ridge": "rock", "tidebreak_docks": "mooring",
+	"ember_canyon": "water_tank", "suncrest_resort": "parasol",
+	"blossom_park": "lantern", "glacier_point": "ice_rock", "neon_exchange": "sculpture"}
+const FIRST_COINS := [Vector2(42, -74), Vector2(91, -140), Vector2(151, -198), Vector2(220, -246)]
 const PROP_SIZES := {"pine": Vector2(150, 156), "rock": Vector2(148, 112), "timber": Vector2(180, 108), "shelter": Vector2(174, 136), "forestry": Vector2(86, 168), "stump": Vector2(108, 104), "fallen_log": Vector2(188, 76), "camp_tent": Vector2(142, 132),
 		"basin": Vector2(368, 280), "boat_lift": Vector2(118, 200), "winch": Vector2(132, 120), "dock_hut": Vector2(168, 134), "mooring": Vector2(112, 106), "buoy_rack": Vector2(146, 90), "dock_container": Vector2(172, 108),
 		"mesa": Vector2(192, 142), "cactus_bed": Vector2(136, 122), "adobe": Vector2(174, 136), "shade_canopy": Vector2(164, 148), "water_tank": Vector2(120, 120), "ruins": Vector2(180, 94), "desert_rover": Vector2(92, 172),
@@ -30,6 +38,8 @@ const COIN_PATTERNS := [
 ]
 var seed_value := 1
 var practice_mode := false
+var guided_launch := false
+var collected_bend := 0
 var chunks: Dictionary = {}
 var offset := Vector2.ZERO
 var practice_obstacles: Array[Dictionary] = []
@@ -37,10 +47,12 @@ var collected_positions: Array[Vector2] = []
 var environment_id := Environments.DEFAULT
 var environment: Resource = Environments.PINE
 
-func reset(seed_number: int, training := false, selected_environment := Environments.DEFAULT) -> void:
+func reset(seed_number: int, training := false, selected_environment := Environments.DEFAULT, guided := false) -> void:
 	environment_id = Environments.clean(selected_environment)
 	environment = Environments.definition(environment_id)
 	practice_mode = training
+	guided_launch = guided and not training
+	collected_bend = 0
 	seed_value = seed_number
 	chunks.clear()
 	offset = Vector2.ZERO
@@ -96,7 +108,17 @@ func _generate(key: Vector2i) -> Dictionary:
 	if key == Vector2i.ZERO:
 		# A composed launch apron gives the opening space a clear visual identity.
 		patches.append({"rect": Rect2(Vector2(-260, -160) - offset, Vector2(520, 430)), "tone": 0, "code": 10, "opening": true})
+	if guided_launch and key == Vector2i(0, -1):
+		var family: String = FIRST_PROPS[environment_id]
+		var size := Vector2(112, 104)
+		obstacles.append({"rect": Rect2(FIRST_TARGET - size / 2 - offset, size),
+			"kind": 100, "family": family, "hull": _hull(family, size, 0),
+			"environment": environment_id, "variant": 0, "tone": 0.3, "code": 10})
 	if not practice_mode: coins = _coin_groups(key, obstacles)
+	if guided_launch and key == Vector2i(0, -1):
+		for i in FIRST_COINS.size():
+			coins.append({"pos": FIRST_START + FIRST_COINS[i] - offset,
+				"alive": (collected_bend & (1 << i)) == 0, "pattern": "bend", "group": 2, "bend_index": i})
 	if practice_mode:
 		obstacles.clear()
 		coins.clear()
@@ -125,6 +147,7 @@ func _coin_groups(key: Vector2i, obstacles: Array[Dictionary]) -> Array[Dictiona
 				points.append(point)
 				bounds = bounds.expand(point)
 			var clear := true
+			if guided_launch and bounds.intersects(Rect2(FIRST_START - offset - Vector2(680, 570), Vector2(1800, 1050))): continue
 			# Keep the whole shape in open ground rather than wrapping an obstacle.
 			for obstacle in obstacles:
 				if bounds.grow(48).intersects(obstacle.rect): clear = false
@@ -144,6 +167,7 @@ func _candidate(cell: Vector2i) -> Dictionary:
 	# The launch area is open; new sections ease into the normal yard density.
 	var density := lerpf(environment.obstacle_density_start, environment.obstacle_density_end, smoothstep(600.0, 3000.0, center.length()))
 	if rng.randf() > density or center.length() < 600.0: return {}
+	if guided_launch and center.distance_to(FIRST_START) < 890.0: return {}
 	var key := Vector2i(floori(cell.x / 4.0), floori(cell.y / 4.0))
 	var landmark := _landmark(key)
 	var choices: Array = [["pine", "pine", "rock", "stump"], ["rock", "rock", "pine", "fallen_log", "stump"], ["timber", "timber", "forestry", "fallen_log"], ["shelter", "pine", "rock", "camp_tent"], ["pine", "rock", "pine", "fallen_log", "camp_tent"], ["rock", "pine", "pine", "stump", "camp_tent"]][landmark]
@@ -157,6 +181,10 @@ func _candidate(cell: Vector2i) -> Dictionary:
 	if family == "pine" and variant == 3: size = Vector2(224, 182)
 	if family == "rock" and variant == 3: size = Vector2(198, 134)
 	if rng.randf() < 0.5: size = Vector2(size.y, size.x)
+	var hull := _hull(family, size, variant)
+	return {"rect": Rect2(center - size / 2, size), "kind": 100, "family": family, "hull": hull, "environment": environment_id, "variant": variant, "tone": rng.randf(), "code": rng.randi_range(10, 99), "priority": rng.randf()}
+
+static func _hull(family: String, size: Vector2, variant: int) -> PackedVector2Array:
 	var hull := PackedVector2Array()
 	if family in ["pine", "rock", "mesa", "ice_rock", "snow_pine"]:
 		for p in [Vector2(0.18, 0.04), Vector2(0.65, 0), Vector2(0.94, 0.21), Vector2(1, 0.62), Vector2(0.76, 0.94), Vector2(0.30, 1), Vector2(0, 0.69), Vector2(0.02, 0.28)]:
@@ -181,7 +209,7 @@ func _candidate(cell: Vector2i) -> Dictionary:
 		for p in [Vector2(0.10, 0), Vector2(0.90, 0), Vector2(1, 0.3), Vector2(0.96, 0.84), Vector2(0.88, 1), Vector2(0.08, 0.96), Vector2(0, 0.7), Vector2(0, 0.2)]: hull.append(p * size)
 	elif family in ["camp_tent", "shade_canopy"]:
 		for p in [Vector2(0.06, 0.15), Vector2(0.5, 0), Vector2(0.94, 0.15), Vector2(1, 0.87), Vector2(0.5, 1), Vector2(0, 0.87)]: hull.append(p * size)
-	return {"rect": Rect2(center - size / 2, size), "kind": 100, "family": family, "hull": hull, "environment": environment_id, "variant": variant, "tone": rng.randf(), "code": rng.randi_range(10, 99), "priority": rng.randf()}
+	return hull
 
 func _landmark(key: Vector2i) -> int:
 	var rng := RandomNumberGenerator.new()
@@ -273,6 +301,7 @@ func collect_coins(point: Vector2, radius := 36.0) -> int:
 		for coin in chunk.coins:
 			if coin.alive and point.distance_squared_to(coin.pos) < radius * radius:
 				coin.alive = false
+				if coin.has("bend_index"): collected_bend |= 1 << int(coin.bend_index)
 				count += 1
 				collected_positions.append(coin.pos)
 	return count

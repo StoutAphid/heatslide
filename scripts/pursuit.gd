@@ -368,7 +368,7 @@ func _apply_impact(enemy: Dictionary, impact: float, wreck_speed: float, events:
 		enemy.armor -= 2 if heavy else 1
 		enemy.hit_cooldown = 0.35
 		if enemy.armor <= 0 and (enemy.engaged or enemy.power_hit_left > 0):
-			events.append({"kind": "crash", "pos": enemy.car.position, "scored": enemy.bait_left > 0 or enemy.power_hit_left > 0, "power": "shockwave" if enemy.power_hit_left > 0 else ""})
+			events.append({"kind": "crash", "id": enemy.id, "pos": enemy.car.position, "scored": enemy.bait_left > 0 or enemy.power_hit_left > 0, "power": "shockwave" if enemy.power_hit_left > 0 else ""})
 			return true
 		enemy.armor = maxi(1, enemy.armor)
 		events.append({"kind": "scrape", "pos": enemy.car.position})
@@ -396,7 +396,9 @@ func _scenery_contact(enemy: Dictionary, world: RefCounted, events: Array[Dictio
 		car.velocity += normal * 65
 		enemy.think = 0.0
 		enemy.recover = 0.3
-		if _apply_impact(enemy, impact, WALL_WRECK_SPEED, events): return true
+		if _apply_impact(enemy, impact, WALL_WRECK_SPEED, events):
+			events.back()["scenery"] = true
+			return true
 		var tangent := normal.rotated(PI / 2)
 		if tangent.dot(enemy.target - car.position) < 0: tangent = -tangent
 		enemy.escape_target = car.position + tangent * 200 + normal * 85
