@@ -1,8 +1,7 @@
 extends RefCounted
-## Local Android reminders and their menu. No network or Analytics consent required.
+## Android owns notification permission, independently of Analytics.
 var bridge: Object
 var status := "off"
-var prompt := false
 var origin := "direct"
 var _poll_in := 0.0
 var _resume_checks := 0
@@ -16,6 +15,7 @@ func setup(game: Node2D) -> void:
 func foreground(game: Node2D) -> void:
 	if bridge == null: return
 	status = bridge.reminderStatus()
+	if status != "on": _last_snapshot = ""
 	_resume_checks = 6
 	_poll_in = 0.0
 	update_game(game)
@@ -43,39 +43,28 @@ func update_game(game: Node2D, started := false) -> void:
 		"car": progress.CAR_NAMES[game.car_index()].capitalize(), "best": progress.best,
 		"target": progress.CAR_NAMES[target].capitalize() if close else "",
 		"gap": gap if close else 0, "jobs_day": progress.jobs_day,
-		"played": started or progress.runs > 0, "started": started,
+		"played": started or progress.runs > 0,
 	})
 	if started or snapshot != _last_snapshot:
 		bridge.updateReminderGame(snapshot)
 		_last_snapshot = snapshot
 
-func action(game: Node2D, id: String) -> void:
-	if bridge == null or game.mode != game.Mode.SETTINGS: return
-	if id == "reminders":
-		status = bridge.reminderStatus()
-		prompt = true
-	elif prompt and id == "reminder_cancel":
-		prompt = false
-	elif prompt and id == "reminder_change" and status != "pending":
-		_last_snapshot = ""
-		bridge.setReminders("no" if status == "on" else "yes")
-		status = "pending"
-		_poll_in = 0.0
-		prompt = false
-	game.hud.refresh()
-
 func poll(game: Node2D, delta: float) -> void:
-	if bridge == null or (_resume_checks <= 0 and status != "pending"): return
-	if game.analytics.prompt or game.app_suspended: return
+	if bridge == null or game.analytics.prompt or game.app_suspended: return
+	# Ask once on a clear Results screen, never during play or over an offer.
+	if status == "ask" and game.mode == game.Mode.OVER and not game.hud.milestone.visible:
+		status = "pending"
+		bridge.requestReminderPermission()
+		_poll_in = 0.25
+		return
+	if _resume_checks <= 0 and status != "pending": return
 	_poll_in -= delta
 	if _poll_in > 0: return
 	_poll_in = 0.25
 	_resume_checks = maxi(0, _resume_checks - 1)
 	if status == "pending":
 		status = bridge.reminderStatus()
-		if status != "pending":
-			update_game(game)
-			if game.mode == game.Mode.SETTINGS: game.hud.refresh()
+		if status == "on": update_game(game)
 	var route: String = bridge.consumeReminder()
 	if route not in ["return", "jobs", "garage"]: return
 	origin = route

@@ -80,10 +80,9 @@ public final class ReminderReceiver extends BroadcastReceiver {
             long now = System.currentTimeMillis();
             long[] history = new long[ReminderPolicy.LIMIT];
             for (int i = 0; i < history.length; i++) history[i] = prefs.getLong("sent" + i, 0);
-            int missed = prefs.getInt("ignored", 0);
             TimeZone zone = TimeZone.getDefault();
             long visit = prefs.getLong("visit", 0);
-            long due = ReminderPolicy.next(now, visit, history, missed, zone);
+            long due = ReminderPolicy.next(now, visit, history, zone);
             if (mayDeliver && due == now) {
                 // Recheck local time on every delivery, including delayed alarms after Doze.
                 long localDay = (now + zone.getOffset(now)) / (24L * ReminderPolicy.HOUR);
@@ -93,11 +92,11 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 show(context, message, now);
                 System.arraycopy(history, 0, history, 1, history.length - 1);
                 history[0] = now;
-                SharedPreferences.Editor edit = prefs.edit().putInt("ignored", ++missed)
+                SharedPreferences.Editor edit = prefs.edit()
                         .putString("previous", message.route).putLong("tap", now);
                 for (int i = 0; i < history.length; i++) edit.putLong("sent" + i, history[i]);
                 edit.apply();
-                due = ReminderPolicy.next(now, visit, history, missed, zone);
+                due = ReminderPolicy.next(now, visit, history, zone);
             }
             if (due == ReminderPolicy.NONE) return;
             context.getSystemService(AlarmManager.class).setWindow(AlarmManager.RTC, due,

@@ -27,7 +27,7 @@ const STICK_DEADZONE := 14.0
 const PICKUP_LIFETIME := 6.0
 const PICKUP_FADE_TIME := 1.0
 const REVIVE_SECONDS := 12.0
-const REVIVE_DECLINE_DELAY := 2.75
+const REVIVE_DECLINE_DELAY := 2.0
 enum Mode { TITLE, PLAYING, PAUSED, OVER, GARAGE, SETTINGS, JOBS, ENVIRONMENTS, REVIVE, SHOP }
 enum GaragePage { PACKAGES, MASTERY, OVERVIEW }
 var mode := Mode.TITLE
@@ -553,6 +553,10 @@ func offer_wreck_revive() -> void:
 	sound.play("wreck", -2)
 	hud.refresh()
 
+func decline_seconds_left() -> int:
+	# Both the button and its input guard follow the same paused offer clock.
+	return maxi(0, ceili(revive_left - (REVIVE_SECONDS - REVIVE_DECLINE_DELAY) - 0.000001))
+
 func advance_revive(delta: float) -> void:
 	if mode != Mode.REVIVE or app_suspended: return
 	if revive_requested:
@@ -562,12 +566,12 @@ func advance_revive(delta: float) -> void:
 		else:
 			finish_run()
 		return
-	var show_decline := revive_left <= REVIVE_SECONDS - REVIVE_DECLINE_DELAY
+	var previous := decline_seconds_left()
 	revive_left = maxf(0.0, revive_left - delta)
 	if revive_left <= 0.0:
 		finish_run()
-	elif not show_decline and revive_left <= REVIVE_SECONDS - REVIVE_DECLINE_DELAY:
-		hud.monetization_ui.show_decline(hud)
+	elif previous != decline_seconds_left():
+		hud.monetization_ui.refresh_decline(hud)
 
 func finish_run(reason := "WRECKED.") -> void:
 	if mode not in [Mode.PLAYING, Mode.PAUSED, Mode.REVIVE] or tutorial >= 0:
@@ -760,16 +764,13 @@ func action(id: String) -> void:
 			analytics.choose(id == "share_yes")
 			hud.refresh()
 		return
-	if reminders.prompt or id == "reminders":
-		reminders.action(self, id)
-		return
 	if mode == Mode.REVIVE:
 		match id:
 			"revive_watch": reward_revive()
 			"revive_close":
 				if ads.simulation_open(): ads.complete_simulation(false)
 			"revive_decline":
-				if not revive_requested and revive_left <= REVIVE_SECONDS - REVIVE_DECLINE_DELAY:
+				if not revive_requested and decline_seconds_left() == 0:
 					finish_run()
 			"revive_demo_finish":
 				if ads.simulation_open(): ads.complete_simulation(true)
@@ -1033,9 +1034,6 @@ func _on_screen_changed() -> void:
 	queue_redraw()
 
 func go_back() -> void:
-	if reminders.prompt:
-		reminders.action(self, "reminder_cancel")
-		return
 	if analytics.prompt:
 		if mode == Mode.TITLE: analytics.choose(false)
 		else: analytics.prompt = false

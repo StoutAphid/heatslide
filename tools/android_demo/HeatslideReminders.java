@@ -31,33 +31,40 @@ public final class HeatslideReminders extends GodotPlugin {
         if (pending) return "pending";
         Activity activity = getActivity();
         if (activity == null) return "off";
+        return permission(activity);
+    }
+
+    private String permission(Activity activity) {
         SharedPreferences prefs = ReminderReceiver.prefs(activity);
-        if (prefs.getBoolean("enabled", false)) return ReminderReceiver.allowed(activity) ? "on" : "blocked";
-        return prefs.getBoolean("denied", false) && !ReminderReceiver.allowed(activity) ? "blocked" : "off";
+        boolean missing = Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(
+                Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED;
+        // Older playtest builds recorded the Android decision under enabled/denied.
+        boolean asked = prefs.getBoolean("requested", false) || prefs.getBoolean("denied", false)
+                || prefs.getBoolean("enabled", false);
+        return ReminderPolicy.permission(ReminderReceiver.allowed(activity), missing, asked);
     }
 
     @UsedByGodot
-    public void setReminders(String choice) {
-        if (pending || !("yes".equals(choice) || "no".equals(choice))) return;
+    public void requestReminderPermission() {
+        if (pending) return;
         pending = true;
         runOnUiThread(() -> {
             Activity activity = getActivity();
-            if (activity == null || activity.isFinishing()) {
+            if (activity == null || activity.isFinishing() || !ReminderReceiver.foreground) {
                 pending = false;
                 return;
             }
             try {
-                if ("no".equals(choice)) {
-                    applyChoice(activity, false, false);
-                } else if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(
-                        Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                    activity.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST);
-                } else {
-                    applyChoice(activity, true, false);
+                if (!"ask".equals(permission(activity))) {
+                    syncPermission(activity);
+                    return;
                 }
+                // Persist before Android takes focus, including a dismissal or process restart.
+                ReminderReceiver.prefs(activity).edit().putBoolean("requested", true).apply();
+                activity.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST);
             } catch (RuntimeException problem) {
                 pending = false;
-                Log.w(getPluginName(), "Could not change reminder preference", problem);
+                Log.w(getPluginName(), "Could not request notification permission", problem);
             }
         });
     }
@@ -67,20 +74,20 @@ public final class HeatslideReminders extends GodotPlugin {
         if (code != REQUEST || !pending) return;
         Activity activity = getActivity();
         if (activity == null) { pending = false; return; }
-        boolean granted = permissions.length == 1 && results.length == 1
-                && Manifest.permission.POST_NOTIFICATIONS.equals(permissions[0])
-                && results[0] == PackageManager.PERMISSION_GRANTED;
-        applyChoice(activity, granted, !granted);
+        syncPermission(activity);
     }
 
-    private void applyChoice(Activity activity, boolean enable, boolean denied) {
+    // enabled mirrors the OS for the boot receiver. It is not a second user preference.
+    private void syncPermission(Activity activity) {
         try {
-            if (enable) ReminderReceiver.channel(activity);
-            boolean allowed = enable && ReminderReceiver.allowed(activity);
-            SharedPreferences.Editor edit = ReminderReceiver.prefs(activity).edit()
-                    .putBoolean("enabled", allowed).putBoolean("denied", denied || (enable && !allowed));
+            SharedPreferences prefs = ReminderReceiver.prefs(activity);
+            boolean allowed = ReminderReceiver.allowed(activity);
+            if (allowed == prefs.getBoolean("enabled", false)) return;
+            if (allowed) ReminderReceiver.channel(activity);
+            SharedPreferences.Editor edit = prefs.edit().putBoolean("enabled", allowed)
+                    .putBoolean("requested", true).remove("denied").remove("ignored");
             if (!allowed) {
-                // Keep only quota and ignored-count state across a change of mind.
+                // Retain the rolling quota if Android notifications are later re-enabled.
                 edit.remove("car").remove("target").remove("gap").remove("best").remove("jobsDay")
                         .remove("played").remove("visit").remove("tap").remove("previous");
                 opened.set("");
@@ -114,7 +121,6 @@ public final class HeatslideReminders extends GodotPlugin {
                         .putInt("jobsDay", data.getInt("jobs_day"))
                         .putString("target", data.getString("target")).putInt("gap", data.getInt("gap"));
                 if (data.getBoolean("played")) edit.putBoolean("played", true);
-                if (data.getBoolean("started")) edit.putInt("ignored", 0);
                 edit.apply();
             } catch (JSONException invalid) {
                 Log.w(getPluginName(), "Skipped invalid reminder data");
@@ -127,12 +133,9 @@ public final class HeatslideReminders extends GodotPlugin {
         ReminderReceiver.foreground = true;
         Activity activity = getActivity();
         if (activity == null) return;
+        syncPermission(activity);
         SharedPreferences prefs = ReminderReceiver.prefs(activity);
         if (!prefs.getBoolean("enabled", false)) return;
-        if (!pending && !ReminderReceiver.allowed(activity)) {
-            applyChoice(activity, false, true);
-            return;
-        }
         ReminderReceiver.cancel(activity);
         Intent intent = activity.getIntent();
         long tap = prefs.getLong("tap", 0);

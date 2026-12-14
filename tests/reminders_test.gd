@@ -7,9 +7,9 @@ var failures := 0
 
 class Device:
 	extends RefCounted
-	var state := "off"
+	var state := "ask"
 	var route := ""
-	var changes: Array[String] = []
+	var requests := 0
 	var data: Array[Dictionary] = []
 	var stats: Array[String] = []
 	var departures := 0
@@ -21,9 +21,9 @@ class Device:
 		var result := route
 		route = ""
 		return result
-	func setReminders(choice: String) -> void:
-		changes.append(choice)
-		state = "off" if choice == "no" else "pending"
+	func requestReminderPermission() -> void:
+		requests += 1
+		state = "pending"
 	func updateReminderGame(payload: String) -> void:
 		data.append(JSON.parse_string(payload))
 
@@ -70,7 +70,7 @@ func run_checks() -> void:
 	game.progress.upgrade_prompt_seen = true
 	game.progress.environment_prompt_seen = true
 	game.action("settings")
-	check(not game.hud.buttons.reminders.visible, "No Android-only action on desktop")
+	check(not game.hud.buttons.has("reminders"), "No reminder setting on desktop")
 	game.commerce_preview = true
 	game.ads.setup_preview(false)
 	game.analytics.attach(device)
@@ -91,32 +91,44 @@ func run_checks() -> void:
 		game.hud.refresh()
 		check(fits() and game.hud.buttons.privacy.visible, "Settings and Analytics fit " + str(i))
 		if i < 2: await game._snapshot("reminders-settings-" + str(i))
-		tap("reminders")
-		check(fits() and game.reminders.prompt and not game.hud.buttons.privacy.visible, "Reminder card is modal " + str(i))
-		if i < 2: await game._snapshot("reminders-card-" + str(i))
-		if i % 2: game.go_back()
-		else: tap("reminder_cancel")
-		check(device.changes.is_empty() and device.data.is_empty(), "No permission request until explicit choice")
-	tap("reminders")
-	tap("reminder_change")
-	game.reminders.poll(game, 0.3)
-	check(game.hud.buttons.reminders.disabled and device.changes == ["yes"], "Android permission request cannot repeat")
-	device.state = "blocked"
-	game.reminders.poll(game, 0.3)
-	check(game.hud.buttons.reminders.text.contains("BLOCKED") and device.data.is_empty(), "Decline blocks scheduling")
-	tap("reminders")
-	tap("reminder_change")
-	device.state = "on"
-	game.reminders.poll(game, 0.3)
-	check(game.hud.buttons.reminders.text.contains("ON") and not game.analytics.enabled, "Reminders are independent from analytics")
-	game.reminders.prepare_exit()
-	check(device.departures == 1, "Explicit quit records departure before Godot exits")
-	check(not device.data.back().played, "No reminders until a real chase")
+		game.reminders.poll(game, 0.3)
+		check(not game.hud.buttons.has("reminders") and not game.hud.buttons.has("reminder_change"), "No reminder controls in Android Settings")
 	game.action("settings_back")
 	game.start_run(true, true)
-	check(not device.data.back().played, "Tutorial is not a real play")
+	game.reminders.poll(game, 0.3)
 	game.action("skip")
-	check(device.data.back().started and device.data.back().played, "Real chase resets ignore count")
+	game.reminders.poll(game, 0.3)
+	game.offer_wreck_revive()
+	game.reminders.poll(game, 0.3)
+	check(game.mode == Game.Mode.REVIVE and device.requests == 0, "No Android dialog in practice, driving or revival")
+	game.go_back()
+	game.hud.milestone.visible = true
+	game.reminders.poll(game, 0.3)
+	check(device.requests == 0, "Wait for any milestone to clear")
+	game.hud.milestone.visible = false
+	game.reminders.poll(game, 0.3)
+	game.reminders.foreground(game)
+	game.reminders.poll(game, 0.3)
+	check(game.mode == Game.Mode.OVER and device.requests == 1, "Exactly one system permission request on Results")
+	game.analytics.enabled = true
+	game.analytics.background(game)
+	check(device.stats.is_empty(), "Permission overlay does not count as abandoning Results")
+	game.analytics.enabled = false
+	device.state = "blocked"
+	game.reminders.poll(game, 0.3)
+	game.reminders.foreground(game)
+	game.reminders.poll(game, 0.3)
+	check(device.requests == 1 and device.data.is_empty(), "Denial blocks scheduling and repeat requests")
+	# Another install that grants the native prompt, without Analytics.
+	device.state = "ask"
+	game.reminders.foreground(game)
+	game.reminders.poll(game, 0.3)
+	device.state = "on"
+	game.reminders.poll(game, 0.3)
+	check(device.requests == 2 and game.reminders.status == "on" and not game.analytics.enabled and device.data.back().played, "Grant schedules independently of analytics")
+	game.reminders.prepare_exit()
+	check(device.departures == 1, "Explicit quit records departure before Godot exits")
+	game.action("retry")
 	game.toggle_pause()
 	open_route("jobs")
 	check(game.mode == Game.Mode.PAUSED, "No route takes over a chase")
@@ -147,18 +159,19 @@ func run_checks() -> void:
 	game.app_suspended = false
 	open_route("")
 	check(game.reminders.origin == "direct", "A later direct return stays distinct from the previous reminder")
-	game.action("settings")
-	tap("reminders")
-	tap("reminder_change")
-	game.reminders.poll(game, 0.3)
-	check(device.changes.back() == "no" and game.reminders.status == "off", "Turn off at any time")
+	device.state = "blocked"
+	game.reminders.foreground(game)
 	game.reminders.prepare_exit()
-	check(device.departures == 1, "No exit scheduling after opt-out")
+	check(device.departures == 1, "Revoking permission in Android prevents exit scheduling")
 	var count := device.data.size()
-	game.action("settings_back")
 	game.start_run()
 	check(device.data.size() == count, "No new snapshots when off")
 	game.finish_run()
+	game.reminders.poll(game, 0.3)
+	check(device.requests == 2, "No fresh request on a later result")
+	device.state = "on"
+	game.reminders.foreground(game)
+	check(device.data.size() == count + 1 and game.reminders.status == "on", "Android re-grant restores scheduling")
 	game.action("home")
 	for i in 2:
 		root.size = cases[i][0]

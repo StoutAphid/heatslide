@@ -87,12 +87,23 @@ func run_checks() -> void:
 		var run_count: int = game.progress.runs
 		wreck()
 		check(game.mode == Game.Mode.REVIVE and visible_controls_fit() and game.progress.runs == run_count, "Fatal damage shows the timed prompt before Results")
-		game.advance_revive(2.74)
+		var decline: Button = game.hud.buttons.revive_decline
+		var bounds := decline.get_global_rect()
+		check(decline.visible and decline.disabled and decline.text.contains("2s") and not game.hud.buttons.revive_close.visible, "Visible two-second lock at wreck")
+		if i == 1 or i == 2: await game._snapshot("revive-countdown-" + str(i))
+		tap("revive_decline")
+		game.advance_revive(1.0)
+		check(decline.disabled and decline.text.contains("1s"), "Countdown shows one second")
+		game.hud.refresh()
+		game.app_suspended = true
+		game.advance_revive(4.0)
+		game.app_suspended = false
+		check(decline.disabled and decline.text.contains("1s") and decline.get_global_rect() == bounds, "Refresh and background preserve countdown")
+		game.advance_revive(0.99)
 		game.action("revive_decline")
-		check(game.mode == Game.Mode.REVIVE, "The delayed decline cannot be dispatched early")
-		check(not game.hud.buttons.revive_decline.visible and not game.hud.buttons.revive_close.visible, "Only Watch Ad is visible before the No Thanks delay")
-		game.advance_revive(0.02)
-		check(game.hud.buttons.revive_decline.visible and visible_controls_fit(), "No thanks appears below the floating card after 2.75s")
+		check(game.mode == Game.Mode.REVIVE and decline.disabled, "Neither tap nor direct action can decline early")
+		game.advance_revive(0.01)
+		check(decline.visible and not decline.disabled and decline.text == "NO THANKS" and decline.get_global_rect() == bounds and visible_controls_fit(), "No Thanks unlocks in place at 2s")
 		if i == 1 or i == 2: await game._snapshot("032-revive-" + str(i))
 		tap("revive_decline")
 		check(game.mode == Game.Mode.OVER and game.progress.runs == run_count + 1, "Decline settles exactly one result")

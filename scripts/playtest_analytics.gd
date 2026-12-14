@@ -92,6 +92,7 @@ func shop_result(outcome: String) -> void:
 
 func background(g: Node2D) -> void:
 	if not enabled or g.app_suspended or g.revive_requested or g.shop_reward_pending: return
+	if g.reminders.status == "pending": return # System permission dialog, not a player exit.
 	var page: String = g.Mode.keys()[g.mode].to_lower()
 	if g.mode in [g.Mode.PLAYING, g.Mode.PAUSED] and g.tutorial >= 0: page = "practice"
 	event("game_background", {"page": page})

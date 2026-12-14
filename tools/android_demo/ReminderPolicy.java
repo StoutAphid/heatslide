@@ -9,7 +9,7 @@ final class ReminderPolicy {
     static final long HOUR = 3600000L;
     static final long WEEK = 7 * 24 * HOUR;
     static final int LIMIT = 4;
-    static final int MAX_IGNORED = 2;
+    static final long INTERVAL = 48 * HOUR;
     static final long NONE = -1;
     static final String JOBS = "jobs";
     static final String GARAGE = "garage";
@@ -17,11 +17,15 @@ final class ReminderPolicy {
 
     private ReminderPolicy() {}
 
-    // Newest delivery first. Keep all four timestamps even after a game or opt-out.
-    static long next(long now, long lastVisit, long[] sent, int ignored, TimeZone zone) {
-        if (lastVisit <= 0 || ignored >= MAX_IGNORED) return NONE;
-        long due = Math.max(now, lastVisit + 48 * HOUR);
-        if (sent[0] > 0) due = Math.max(due, sent[0] + 36 * HOUR);
+    static String permission(boolean allowed, boolean canRequest, boolean alreadyAsked) {
+        if (allowed) return "on";
+        return canRequest && !alreadyAsked ? "ask" : "blocked";
+    }
+
+    // Newest delivery first. The interval restarts after a visit or a late delivery.
+    static long next(long now, long lastVisit, long[] sent, TimeZone zone) {
+        if (lastVisit <= 0) return NONE;
+        long due = Math.max(now, Math.max(lastVisit, sent[0]) + INTERVAL);
         if (sent[LIMIT - 1] > 0) due = Math.max(due, sent[LIMIT - 1] + WEEK);
         Calendar local = Calendar.getInstance(zone);
         local.setTimeInMillis(due);

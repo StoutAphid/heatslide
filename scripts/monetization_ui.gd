@@ -17,12 +17,13 @@ func refresh_revive(h: Control) -> void:
 		h._button("revive_close", Rect2(center - 145, card.end.y + 22, 290, 68), "CLOSE DEMO AD")
 	elif not game.revive_requested:
 		h._button("revive_watch", Rect2(center - 236, card.position.y + 190, 472, 72), "WATCH AD", true)
-		if game.revive_left <= game.REVIVE_SECONDS - game.REVIVE_DECLINE_DELAY:
-			show_decline(h)
+		refresh_decline(h)
 
-func show_decline(h: Control) -> void:
+func refresh_decline(h: Control) -> void:
 	var card := revive_panel(h)
-	h._button("revive_decline", Rect2(card.get_center().x - 145, card.end.y + 22, 290, 68), "NO THANKS")
+	var wait: int = h.game.decline_seconds_left()
+	var label := "NO THANKS   (%ds)" % wait if wait > 0 else "NO THANKS"
+	h._button("revive_decline", Rect2(card.get_center().x - 145, card.end.y + 22, 290, 68), label, false, wait > 0)
 
 func draw_revive(h: Control) -> void:
 	var game: Node2D = h.game
@@ -33,7 +34,7 @@ func draw_revive(h: Control) -> void:
 		_draw_countdown(h, card.grow(6.0), game.revive_left / game.REVIVE_SECONDS)
 		_center(h, card, "WRECKED", 77, 50, Art.WHITE)
 		_center(h, card, "Watch an ad to regain one life.", 137, 30, UI.MUTED, false)
-		_center(h, card, "%d s" % ceili(game.revive_left), 168, 20, Art.CYAN)
+		_center(h, card, "OFFER ENDS IN %ds" % ceili(game.revive_left), 168, 20, Art.CYAN)
 	elif game.ads.simulation_open():
 		_center(h, card, "DEMO AD", 80, 47, Art.WHITE)
 		_center(h, card, "Complete the demo to regain one life.", 142, 25, UI.MUTED, false)
