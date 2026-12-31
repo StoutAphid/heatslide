@@ -1,0 +1,19 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/environment_spec.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = "ember_canyon"
+title = "Ember Canyon"
+description = "Terracotta flats / sandstone outcrops"
+ground = Color(0.725, 0.514, 0.388, 1)
+paving = Color(0.78, 0.60, 0.443, 1)
+gravel = Color(0.859, 0.682, 0.49, 1)
+foliage = Color(0.286, 0.486, 0.396, 1)
+accent = Color(0.93, 0.678, 0.443, 1)
+families = PackedStringArray("mesa", "cactus_bed", "adobe", "shade_canopy", "water_tank", "ruins", "desert_rover")
+landmarks = PackedStringArray("sandstone_garden", "cactus_oasis", "adobe_stop", "shade_camp", "water_station", "ruin_clearing")
+landmark_families = PackedStringArray("mesa,mesa,cactus_bed", "cactus_bed,mesa,water_tank", "adobe,desert_rover,mesa", "shade_canopy,cactus_bed,adobe", "water_tank,desert_rover,shade_canopy", "ruins,mesa,ruins,cactus_bed")
+landmark_weights = PackedFloat32Array(1.2, 1.0, 0.8, 1.0, 0.8, 1.0)
+seed_salt = 23747
+minimum_gap = 230.0
+unlock_cost = 1200

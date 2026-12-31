@@ -1,0 +1,184 @@
+extends RefCounted
+# Wide layouts share the same actions, saves and native controls as portrait.
+const Art = preload("res://scripts/art.gd")
+const UI = preload("res://scripts/ui_style.gd")
+const Controls = preload("res://scripts/driving_controls.gd")
+const Tutorial = preload("res://scripts/tutorial.gd")
+
+func refresh(h: Control) -> void:
+	var g: Node2D = h.game
+	var right: float = h.size.x - 692
+	var bottom: float = h.size.y
+	match g.mode:
+		g.Mode.SETTINGS, g.Mode.PAUSED:
+			var paused: bool = g.mode == g.Mode.PAUSED
+			var top := 395.0 if paused else 190.0
+			for i in 3:
+				h._button("control" + str(i), Rect2(40 + i * 218, top, 208, 80), Controls.LABELS[i], false, false, g.progress.control_mode == Controls.MODES[i])
+			if paused:
+				h._button("resume", Rect2(40, 150, 644, 88), "RESUME", true)
+				h._button("end", Rect2(40, 258, 644, 76), "LEAVE PRACTICE" if g.tutorial >= 0 else "END RUN / BANK CREDITS")
+			else:
+				h._button("settings_back", Rect2(40, bottom - 120, 644, 80), "DONE", true)
+			h._button("sound", Rect2(right, 124, 664, 76), "SOUND / " + ("ON" if g.progress.sound else "OFF"))
+			h._button("effects", Rect2(right, bottom - 116, 664, 76), "REDUCED EFFECTS / " + ("OFF" if g.progress.effects else "ON"))
+			for i in 3:
+				var id: String = ["volume", "music", "sfx"][i]
+				var slider: HSlider = h.sliders[id]
+				slider.position = Vector2(right + 12, 278 + i * 124)
+				slider.size = Vector2(640, 64)
+				slider.set_value_no_signal([g.progress.volume, g.progress.music_volume, g.progress.effects_volume][i] * 100)
+				slider.visible = true
+		g.Mode.JOBS:
+			h._button("jobs_back", Rect2(28, 24, 140, 64), "< BACK")
+			for i in 3:
+				var rect := job_rect(h, i)
+				var state: Dictionary = g.progress.jobs[i]
+				var ready: bool = g.progress.Jobs.complete(i, state) and not state.claimed
+				h._button("claim" + str(i), Rect2(rect.position + Vector2(20, rect.size.y - 92), Vector2(rect.size.x - 40, 72)), "CLAIMED" if state.claimed else ("CLAIM" if ready else "IN PROGRESS"), ready, not ready)
+			h._button("play", Rect2(h.size.x - 492, bottom - 112, 464, 80), "START CHASE", true)
+		g.Mode.PLAYING:
+			h._button("pause", Rect2(h.size.x - 90, 16, 62, 62), "II")
+			if g.tutorial >= 0:
+				var x: float = h.size.x - 488
+				if g.tutorial != Tutorial.Step.DONE: h._button("skip", Rect2(x + 308, bottom - 108, 148, 76), "SKIP")
+				var next: bool = g.lesson.phase == 3 or g.tutorial == Tutorial.Step.DONE
+				if next:
+					var label := "CONTINUE"
+					if g.tutorial == Tutorial.Step.LIVES: label = "SECOND HIT" if g.lesson.hits == 1 else "TRY SCORING"
+					if g.tutorial == Tutorial.Step.CLOSE_CALL: label = "TAKEDOWN"
+					if g.tutorial == Tutorial.Step.BAIT: label = "POWER-UPS"
+					if g.tutorial == Tutorial.Step.DONE: label = "START CHASE"
+					h._button("lesson_next", Rect2(x + 16, bottom - 108, 440 if g.tutorial == Tutorial.Step.DONE else 272, 76), label, true)
+
+func job_rect(h: Control, i: int) -> Rect2:
+	var width: float = (h.size.x - 96) / 3
+	return Rect2(28 + i * (width + 20), 190, width, h.size.y - 330)
+
+func lines(h: Control, text: String, point: Vector2, width: float, pixels := 24, tint := Art.WHITE) -> void:
+	h.draw_multiline_string(h.font, point, text, HORIZONTAL_ALIGNMENT_LEFT, width, pixels, 3, tint)
+
+func draw(h: Control) -> void:
+	var g: Node2D = h.game
+	if g.mode == g.Mode.PLAYING:
+		live(h)
+		return
+	h._menu_background(UI.BACKGROUND)
+	var right: float = h.size.x - 692
+	var title: String = {g.Mode.SETTINGS: "SETTINGS", g.Mode.PAUSED: "PAUSED", g.Mode.JOBS: "DAILY JOBS"}.get(g.mode, "")
+	h._text(title, Vector2(40 if g.mode != g.Mode.JOBS else 198, 78), 48, Art.WHITE, true)
+	h.draw_line(Vector2(28, 104), Vector2(h.size.x - 28, 104), Color("35515a"), 2)
+	match g.mode:
+		g.Mode.SETTINGS, g.Mode.PAUSED:
+			var paused: bool = g.mode == g.Mode.PAUSED
+			h._text("CONTROLS & SOUND", Vector2(40, 156 if not paused else 376), 25, Art.CYAN, true)
+			var index: int = Controls.MODES.find(g.progress.control_mode)
+			lines(h, Controls.DESCRIPTIONS[maxi(0, index)], Vector2(40, 316 if not paused else 520), 640, 26)
+			for i in 3:
+				var value: float = [g.progress.volume, g.progress.music_volume, g.progress.effects_volume][i]
+				h._text(["MASTER VOLUME", "MUSIC", "EFFECTS"][i], Vector2(right + 12, 260 + i * 124), 25, Art.WHITE, true)
+				h._text("%d%%" % roundi(value * 100), Vector2(right + 530, 260 + i * 124), 25, Art.GOLD, true)
+		g.Mode.JOBS: jobs(h)
+
+func panel(h: Control, rect: Rect2) -> void:
+	UI.panel(h, rect)
+
+func wallet(h: Control, point: Vector2) -> void:
+	h._wallet(Rect2(point - Vector2(18, 40), Vector2(310, 56)), h.game.progress.credits)
+
+func jobs(h: Control) -> void:
+	var g: Node2D = h.game
+	wallet(h, Vector2(h.size.x - 340, 64))
+	h._text("Three challenges. Fresh goals every day.", Vector2(30, 156), 26, Art.CYAN)
+	for i in 3:
+		var rect := job_rect(h, i)
+		panel(h, rect)
+		var state: Dictionary = g.progress.jobs[i]
+		var offer: Dictionary = g.progress.Jobs.offer(i, state)
+		lines(h, offer.title, rect.position + Vector2(20, 40), rect.size.x - 40, 29)
+		h._text("+%d CR" % offer.reward, rect.position + Vector2(20, 115), 35, Art.GOLD, true)
+		var row := 0
+		for key in offer.goals:
+			lines(h, "%s  %d / %d" % [g.progress.Jobs.LABELS[key], mini(int(state.progress.get(key, 0)), int(offer.goals[key])), offer.goals[key]], rect.position + Vector2(20, 175 + row * 70), rect.size.x - 40, 23)
+			row += 1
+		Art.rounded(h, Rect2(rect.position + Vector2(20, rect.size.y - 120), Vector2(rect.size.x - 40, 7)), Color("3d5862"), 3)
+		var fill: float = g.progress.Jobs.fraction(i, state)
+		if fill > 0: Art.rounded(h, Rect2(rect.position + Vector2(20, rect.size.y - 120), Vector2((rect.size.x - 40) * fill, 7)), Art.CYAN, 3)
+	var time := Time.get_time_dict_from_system(false)
+	var left: int = 86400 - int(time.hour) * 3600 - int(time.minute) * 60 - int(time.second)
+	h._text("RESETS IN %02dh %02dm" % [left / 3600, (left % 3600) / 60], Vector2(30, h.size.y - 68), 25, Art.CYAN, true)
+
+func live(h: Control) -> void:
+	var g: Node2D = h.game
+	h.draw_rect(Rect2(-h.position / h.scale, Vector2(g.view_size.x / h.scale.x, 94 + h.position.y / h.scale.y)), Color("171c1e"))
+	h._text("SCORE" if g.tutorial < 0 else "PRACTICE SCORE", Vector2(28, 18), 15, UI.MUTED, true)
+	h._text(h.format_score(int(g.score)), Vector2(24, 49), 36, Art.WHITE, true)
+	h._text("BEST / " + h.format_score(maxi(g.progress.best, int(g.score))) if g.tutorial < 0 else "LEARN BY DOING", Vector2(28, 79), 17, Art.GOLD, true)
+	if g.multiplier > 1: h._text("x%d" % g.multiplier, Vector2(190, 49), 24, Art.GOLD, true)
+	for i in 2:
+		var x: float = h.size.x - 260 + i * 53
+		Art.polygon(h, [Vector2(x + 8, 15), Vector2(x + 38, 15), Vector2(x + 28, 39), Vector2(x, 39)], Art.GOLD if g.player.health > i else Color("4c3431"))
+	h._wallet(Rect2(h.size.x - 272, 48, 150, 36), g.tokens if g.tutorial < 0 else g.lesson.coins, "", "", g.coin_pulse)
+	var statuses: Array = g.powers.active_statuses(g.player)
+	var columns := maxi(1, floori((h.size.x - 600) / 218))
+	for i in statuses.size():
+		var status: Dictionary = statuses[i]
+		var point := Vector2(280 + (i % columns) * 218, 8 + (i / columns) * 39)
+		var tint: Color = Art.power_color(status.kind)
+		Art.rounded(h, Rect2(point, Vector2(204, 34)), Color("203940"), 8)
+		h._text(status.label + " %.1fs" % status.left, point + Vector2(8, 20), 18, tint, true)
+		Art.rounded(h, Rect2(point + Vector2(8, 27), Vector2(maxf(2, 188 * status.left / status.total), 3)), tint, 2)
+	h._driving_controls(94.0)
+	if g.tutorial >= 0: practice(h)
+	elif g.hint_left > 0: h._text(g.hint, Vector2(32, 130), 22, Art.GOLD, true)
+
+func practice(h: Control) -> void:
+	var g: Node2D = h.game
+	var step: int = g.tutorial
+	var x: float = h.size.x - 504
+	var title: String = Tutorial.TITLES[step]
+	if step == Tutorial.Step.STEER and g.progress.control_mode == Controls.BUTTONS:
+		title = "HOLD TO TURN"
+	panel(h, Rect2(x, 160, 476, h.size.y - 180))
+	lines(h, title, Vector2(32, 184), x - 64, 30, Art.GOLD)
+	h._text("SAFE PRACTICE", Vector2(x + 20, 202), 20, Art.CYAN, true)
+	lines(h, title, Vector2(x + 20, 252), 436, 33)
+	var first: String = Tutorial.FIRST[step]
+	var second: String = Tutorial.SECOND[step]
+	if step == Tutorial.Step.DONE: second = "Two hits end a run. A shield can save one."
+	if step == Tutorial.Step.STEER:
+		first = Controls.DESCRIPTIONS[Controls.MODES.find(g.progress.control_mode)]
+		if g.progress.control_mode == Controls.BUTTONS: second = "Acceleration is automatic."
+	if step == Tutorial.Step.LIVES:
+		first = "%d / 2 LIVES" % g.player.health
+		second = "First hit: one life gone. Second hit: wrecked."
+	if step in [Tutorial.Step.CLOSE_CALL, Tutorial.Step.BAIT] and g.lesson.phase == 3:
+		first = "CLOSE CALL +45" if step == Tutorial.Step.CLOSE_CALL else "TAKEDOWN! POINTS EARNED."
+		second = "Chain actions for x2-x5. Damage resets x1."
+	if g.lesson.is_power() and g.lesson.phase == 3: first = "DEMO COMPLETE / " + Tutorial.TITLES[step]
+	lines(h, first, Vector2(x + 20, 360), 436, 28, Art.GOLD)
+	lines(h, second, Vector2(x + 20, 485), 436, 25)
+	if step == Tutorial.Step.DONE: lines(h, "CLOSE CALL 45 / TAKEDOWN 125 / CHAIN x2-x5", Vector2(x + 20, 590), 436, 23, Art.CYAN)
+	var inverse := h.get_global_transform().affine_inverse()
+	var car_pos: Vector2 = inverse * g.to_screen(g.player.position)
+	if step == Tutorial.Step.STEER and not g.pointer_down and g.progress.control_mode != Controls.BUTTONS:
+		var start := Vector2((h.size.x - 520) * 0.5 - 130, h.size.y - 265)
+		var end := start + Vector2(100, -65) * smoothstep(0.1, 0.75, fmod(g.clock_time, 2.0) / 2.0)
+		h.draw_circle(start, 30, Color(Art.GOLD, 0.16))
+		h.draw_line(start, end, Art.GOLD, 4, true)
+		h.draw_circle(end, 12, Art.GOLD)
+		h._text("HOLD + DRAG", start + Vector2(-40, 55), 24, Art.WHITE, true)
+	elif step in [Tutorial.Step.DRIFT, Tutorial.Step.EXIT]:
+		h.draw_arc(car_pos, 74, -2.4, 1.4, 40, Art.GOLD, 4, true)
+		h._practice_arrow(car_pos + Vector2(70, 30), Vector2(-1, 1), Art.GOLD)
+	elif step == Tutorial.Step.LIVES:
+		h._text("%d / 2 LIVES" % g.player.health, car_pos + Vector2(-100, -75), 34, Art.GOLD, true)
+	elif step == Tutorial.Step.BAIT and not g.lesson.observed:
+		var point: Vector2 = inverse * g.to_screen(g.tutorial_target)
+		var path := PackedVector2Array([point + Vector2(125, 150), point + Vector2(125, -80), point + Vector2(240, -100)])
+		h.draw_polyline(path, Art.GOLD, 3, true)
+		h._practice_arrow(path[-1], Vector2.RIGHT, Art.GOLD)
+	elif not g.pickup.is_empty():
+		var point: Vector2 = inverse * g.to_screen(g.pickup.pos)
+		h.draw_arc(point, 54, 0, TAU, 40, Art.CYAN, 3, true)
+		h._practice_arrow(point + Vector2(0, 75), Vector2.UP, Art.CYAN)

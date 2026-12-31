@@ -1,0 +1,18 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/environment_spec.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = "glacier_point"
+title = "Glacier Point"
+description = "Alpine snowfields / blue ice and timber"
+ground = Color(0.735, 0.831, 0.843, 1)
+paving = Color(0.64, 0.757, 0.796, 1)
+gravel = Color(0.82, 0.875, 0.863, 1)
+foliage = Color(0.23, 0.447, 0.459, 1)
+accent = Color(0.54, 0.76, 0.89, 1)
+families = PackedStringArray("ice_rock", "snow_pine", "alpine_hut", "snowcat", "ski_rack", "woodpile")
+landmarks = PackedStringArray("ice_garden", "snow_grove", "alpine_stop", "rescue_station", "ski_court", "timber_clearing")
+landmark_families = PackedStringArray("ice_rock,ice_rock,snow_pine", "snow_pine,snow_pine,ice_rock", "alpine_hut,ski_rack,snow_pine", "snowcat,alpine_hut,ice_rock", "ski_rack,snow_pine,woodpile", "woodpile,ice_rock,alpine_hut")
+seed_salt = 59063
+minimum_gap = 230.0
+unlock_cost = 1700

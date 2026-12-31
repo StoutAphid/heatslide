@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/environment_spec.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "pine_ridge"
+title = "Pine Ridge"
+ground = Color(0.494, 0.616, 0.412, 1)
+paving = Color(0.459, 0.514, 0.514, 1)
+gravel = Color(0.714, 0.604, 0.439, 1)
+foliage = Color(0.118, 0.412, 0.275, 1)
+accent = Color(0.725, 0.784, 0.608, 1)
+minimum_gap = 220.0
+obstacle_density_start = 0.46
+obstacle_density_end = 0.74

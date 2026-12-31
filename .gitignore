@@ -1,0 +1,43 @@
+.godot/
+/android/
+exports/
+qa/*.log
+*.tmp
+*.keystore
+export_credentials.cfg
+__pycache__/
+*.pyc
+
+# Local credentials and machine-specific files.
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+!.env.example
+google-services*.json
+*firebase-adminsdk*.json
+.DS_Store
+Thumbs.db
+
+# Generated QA output and private player-save fixtures; keep written QA notes.
+qa/**
+!qa/**/
+!qa/**/*.md
+!qa/.gdignore
+
+# Recoverable exports and local snapshots are kept separately from source history.
+backups/
+
+# Keep private builds and local music sources out of this edition.
+*.apk
+*.aab
+*.mp3
+*.m4a
+assets/audio/chase_theme.ogg*
+debug-credentials.json
+.android-tools/
+Install on phone.cmd
+tools/install_android.py

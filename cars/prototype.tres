@@ -1,0 +1,17 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/car_spec.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = "prototype"
+title = "APEX / PROTOTYPE"
+subtitle = "Quick response. Composed grip. Clean escapes."
+cost = 6500
+style = 5
+accent = Color(1, 0.79, 0.71, 1)
+speed = 485.0
+turn_rate = 3.8
+steering_gain = 3.9
+grip = 3.9
+acceleration = 970.0
+body_half_length = 44.0
+body_half_width = 28.0

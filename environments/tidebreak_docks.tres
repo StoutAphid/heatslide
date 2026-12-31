@@ -1,0 +1,21 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+[ext_resource type="Script" path="res://scripts/environment_spec.gd" id="1"]
+[resource]
+script = ExtResource("1")
+id = "tidebreak_docks"
+title = "Tidebreak Docks"
+description = "Turquoise basins / open coastal quays"
+ground = Color(0.365, 0.482, 0.514, 1)
+paving = Color(0.51, 0.608, 0.604, 1)
+gravel = Color(0.69, 0.718, 0.647, 1)
+foliage = Color(0.19, 0.42, 0.44, 1)
+accent = Color(0.43, 0.79, 0.77, 1)
+families = PackedStringArray("basin", "boat_lift", "winch", "dock_hut", "mooring", "buoy_rack", "dock_container")
+landmarks = PackedStringArray("boat_basin", "mooring_pad", "repair_apron", "winch_station", "dock_hut", "open_quay")
+landmark_families = PackedStringArray("basin,basin,mooring,boat_lift", "basin,mooring,buoy_rack,boat_lift", "basin,boat_lift,dock_hut,buoy_rack,dock_container,boat_lift", "basin,winch,boat_lift", "dock_hut,basin,buoy_rack,mooring", "basin,basin,mooring,winch")
+landmark_weights = PackedFloat32Array(1.0, 1.0, 0.8, 1.0, 0.8, 1.3)
+seed_salt = 91981
+minimum_gap = 240.0
+obstacle_density_start = 0.46
+obstacle_density_end = 0.74
+unlock_takedowns = 30
